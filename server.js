@@ -18,6 +18,7 @@ const MIME_TYPES = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon'
 };
@@ -201,6 +202,17 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { success: false, error: 'ข้อมูลคำสั่งซื้อไม่สมบูรณ์' });
       }
 
+      // ตรวจสอบสถานะสินค้าคงเหลือ
+      const checkStockStmt = db.prepare('SELECT name, in_stock FROM menu_items WHERE id = ?');
+      for (const item of items) {
+        if (item.menu_item_id) {
+          const menuRow = checkStockStmt.get(item.menu_item_id);
+          if (menuRow && menuRow.in_stock === 0) {
+            return sendJson(res, 400, { success: false, error: `ขออภัย เมนู "${menuRow.name}" หมดชั่วคราว` });
+          }
+        }
+      }
+
       // คำนวณยอดรวม
       let total = 0;
       for (const item of items) {
@@ -235,8 +247,8 @@ const server = http.createServer(async (req, res) => {
 
       const insertItem = db.prepare(`
         INSERT INTO order_items 
-        (order_id, menu_item_id, item_name, option_size, pork_preference, extra_toppings, notes, unit_price, quantity, subtotal)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (order_id, menu_item_id, item_name, option_size, pork_preference, soup_type, noodle_type, extra_toppings, notes, unit_price, quantity, subtotal)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       for (const it of items) {
@@ -246,6 +258,8 @@ const server = http.createServer(async (req, res) => {
           it.item_name,
           it.option_size || 'normal',
           it.pork_preference || null,
+          it.soup_type || null,
+          it.noodle_type || null,
           it.extra_toppings ? (Array.isArray(it.extra_toppings) ? it.extra_toppings.join(', ') : it.extra_toppings) : null,
           it.notes || null,
           it.unit_price,
@@ -316,6 +330,7 @@ const server = http.createServer(async (req, res) => {
       (pathname.startsWith('/api/orders/') && pathname.endsWith('/status')) ||
       (pathname === '/api/menu' && method === 'POST') ||
       (pathname.startsWith('/api/menu/') && ['PUT', 'DELETE'].includes(method)) ||
+      (pathname === '/api/upload' && method === 'POST') ||
       (pathname === '/api/stats' && method === 'GET') ||
       (pathname === '/api/settings' && method === 'POST');
 
@@ -327,6 +342,39 @@ const server = http.createServer(async (req, res) => {
           error: 'Unauthorized: เฉพาะพนักงานที่เข้าสู่ระบบเท่านั้นจึงจะสามารถเข้าถึงส่วนนี้ได้'
         });
       }
+    }
+
+    // 9.5 POST /api/upload (อัปโหลดรูปภาพเมนูอาหาร)
+    if (pathname === '/api/upload' && method === 'POST') {
+      const body = await getRequestBody(req);
+      const { dataUrl } = body;
+
+      if (!dataUrl || typeof dataUrl !== 'string') {
+        return sendJson(res, 400, { success: false, error: 'ไม่พบข้อมูลรูปภาพ' });
+      }
+
+      const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
+      if (!match) {
+        return sendJson(res, 400, { success: false, error: 'รองรับเฉพาะไฟล์รูปภาพ PNG, JPG, WEBP หรือ GIF เท่านั้น' });
+      }
+
+      const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+      const buffer = Buffer.from(match[2], 'base64');
+
+      if (buffer.length > 5 * 1024 * 1024) {
+        return sendJson(res, 400, { success: false, error: 'ขนาดไฟล์รูปภาพต้องไม่เกิน 5 MB' });
+      }
+
+      const uploadDir = path.join(PUBLIC_DIR, 'uploads');
+      fs.mkdirSync(uploadDir, { recursive: true });
+
+      const safeFilename = `menu-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+      fs.writeFileSync(path.join(uploadDir, safeFilename), buffer);
+
+      return sendJson(res, 201, {
+        success: true,
+        url: `uploads/${safeFilename}`
+      });
     }
 
     // 10. GET /api/orders (รายการออเดอร์สำหรับห้องครัว & POS)
@@ -393,7 +441,7 @@ const server = http.createServer(async (req, res) => {
         description || '',
         Number(price),
         price_special ? Number(price_special) : null,
-        image_url || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80',
+        image_url || 'image/imgkhamoo.jpg',
         badge || '',
         is_popular ? 1 : 0,
         is_recommended ? 1 : 0,

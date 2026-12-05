@@ -1,4 +1,4 @@
-// database.js - ระบบฐานข้อมูล SQLite สำหรับร้านข้าวขาหมูพาสเทล
+// database.js - ระบบฐานข้อมูล SQLite สำหรับร้านก๋วยเตี๋ยวขาหมู เชียงใหม่
 const { DatabaseSync } = require('node:sqlite');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -96,8 +96,10 @@ function initDatabase() {
       order_id INTEGER NOT NULL,
       menu_item_id INTEGER,
       item_name TEXT NOT NULL,
-      option_size TEXT DEFAULT 'normal', -- 'normal', 'special'
-      pork_preference TEXT, -- 'เนื้อหนัง', 'เนื้อล้วน', 'หนังล้วน', 'คากิ'
+      option_size TEXT DEFAULT 'normal',
+      pork_preference TEXT,
+      soup_type TEXT,
+      noodle_type TEXT,
       extra_toppings TEXT,
       notes TEXT,
       unit_price REAL NOT NULL,
@@ -106,6 +108,15 @@ function initDatabase() {
       FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE
     );
   `);
+
+  // เพิ่มคอลัมน์ soup_type และ noodle_type หากยังไม่มีในฐานข้อมูลเดิม
+  const orderItemCols = db.prepare('PRAGMA table_info(order_items)').all().map(c => c.name);
+  if (!orderItemCols.includes('soup_type')) {
+    db.exec('ALTER TABLE order_items ADD COLUMN soup_type TEXT;');
+  }
+  if (!orderItemCols.includes('noodle_type')) {
+    db.exec('ALTER TABLE order_items ADD COLUMN noodle_type TEXT;');
+  }
 
   // 7. ตารางรีวิวจากลูกค้า
   db.exec(`
@@ -150,11 +161,10 @@ function seedInitialData() {
   const catCount = db.prepare('SELECT COUNT(*) as count FROM categories').get().count;
   if (catCount === 0) {
     const insertCat = db.prepare('INSERT INTO categories (name, slug, icon, sort_order) VALUES (?, ?, ?, ?)');
-    insertCat.run('ข้าวขาหมู & คากิ', 'rice', '🍛', 1);
-    insertCat.run('กับข้าวพะโล้รวมมิตร', 'dish', '🍲', 2);
-    insertCat.run('ซุป & ต้มตุ๋นร้อนๆ', 'soup', '🥣', 3);
-    insertCat.run('เครื่องเคียง & ข้าวสวย', 'topping', '🥚', 4);
-    insertCat.run('เครื่องดื่ม & ของหวานพาสเทล', 'drinks', '🧋', 5);
+    insertCat.run('ก๋วยเตี๋ยว & เกาเหลาขาหมู', 'khamoo', '🍜', 1);
+    insertCat.run('ก๋วยเตี๋ยว & เกาเหลารวมหมู', 'pork', '🍲', 2);
+    insertCat.run('เย็นตาโฟ', 'yentafo', '🍥', 3);
+    insertCat.run('เมนูเพิ่มเติม', 'addon', '🍚', 4);
   }
 
   // ตรวจสอบเมนูอาหาร
@@ -167,21 +177,24 @@ function seedInitialData() {
     `);
 
     const sampleItems = [
-      [1, 'ข้าวขาหมูเนื้อหนังนุ่มละมุน (Signature)', 'ขาหมูตุ๋นยาจีน 12 ชม. เนื้อนุ่มละลายในปาก หนังเด้งดึ๋ง เสิร์ฟพร้อมผักกาดดองต้มและน้ำส้มพริกดองสูตรโบราณ', 65, 75, 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80', 'ยอดฮิต 💖', 1, 1, 1],
-      [1, 'ข้าวคากิเอ็นแก้วดึ๋งดั๋ง', 'คากิตุ๋นจนเปื่อย เอ็นแก้วนุ่มหนึบ เต็มไปด้วยคอลลาเจน ทานคู่กับข้าวสวยหอมมะลิร้อนๆ', 75, 85, 'https://images.unsplash.com/photo-1569058242253-92a9c755a0ec?w=600&auto=format&fit=crop&q=80', 'คอลลาเจนเน้นๆ ✨', 1, 1, 1],
-      [1, 'ข้าวขาหมูรวมมิตรทรงเครื่อง', 'จัดเต็มความฟิน รวมเนื้อ + หนัง + ไส้พะโล้ + ไข่ต้มยางมะตูมเยิ้มๆ ครบเครื่องในจานเดียว', 85, 95, 'https://images.unsplash.com/photo-1512058564366-18510be2db19?w=600&auto=format&fit=crop&q=80', 'ขายดีอันดับ 1 👑', 1, 1, 1],
-      [1, 'ข้าวขาหมูเนื้อล้วนเพื่อสุขภาพ', 'เนื้อสะโพกหมูตุ๋นไร้มัน นุ่มชุ่มฉ่ำ ไม่แห้งฝืดคอ อร่อยฟินแบบไม่อ้วน', 65, 75, 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format&fit=crop&q=80', 'ไร้มัน 🥗', 0, 1, 1],
-      [2, 'ขาหมูจานใหญ่รวมมิตร (กับข้าว)', 'ขาหมูสับจานเปลใหญ่ รวมเนื้อ หนัง ไส้ คากิ พร้อมน้ำราดพะโล้เข้มข้นสูตรลับเฉพาะ เหมาะสำหรับ 2-3 ท่าน', 160, 220, 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80', 'คุ้มค่า 👨‍👩‍👧', 1, 1, 1],
-      [2, 'คากิพะโล้ล้วนจานเปล', 'คากิล้วน 2 ชิ้นโตๆ เคี่ยวเข้าเนื้อ เอ็นนุ่มเด้ง หอมกลิ่นโป๊ยกั๊กและอบเชยหอมกรุ่น', 130, 180, 'https://images.unsplash.com/photo-1569058242253-92a9c755a0ec?w=600&auto=format&fit=crop&q=80', 'แนะนำ 🌟', 0, 1, 1],
-      [2, 'ไส้หมูพะโล้ตุ๋นยาจีน', 'ไส้ใหญ่นุ่มหนึบ สะอาด ไม่ขม เคี่ยวจนนุ่มเปื่อยวางบนผักกาดดองต้มร้อนๆ', 90, 120, 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=600&auto=format&fit=crop&q=80', 'นุ่มละมุน 🌸', 0, 0, 1],
-      [3, 'ต้มมะระซี่โครงหมูเก๋ากี้', 'ซุปกระดูกหมูหวานน้ำต้มกระดูก มะระต้มไม่ขม ชุ่มคอ โรยเก๋ากี้หวานธรรมชาติ ซดคล่องคอ', 55, 65, 'https://images.unsplash.com/photo-1547592180-85f173990554?w=600&auto=format&fit=crop&q=80', 'ซดคล่องคอ 🥣', 1, 1, 1],
-      [3, 'ต้มผักกาดดองกระดูกอ่อน', 'รสชาติเปรี้ยวเค็มกลมกล่อม กระดูกอ่อนเคี้ยวกรุบๆ ช่วยตัดเลี่ยนได้ดีเยี่ยม', 55, 65, 'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=600&auto=format&fit=crop&q=80', 'ตัดเลี่ยนสดชื่น 🌿', 0, 1, 1],
-      [4, 'ไข่พะโล้ยางมะตูมฟองโต (2 ฟอง)', 'ไข่เป็ดต้มยางมะตูมเยิ้มๆ แช่ในน้ำพะโล้เข้มข้น รสชาติกลมกล่อมเข้าถึงไข่แดง', 25, null, 'https://images.unsplash.com/photo-1506976785307-8732e854ad03?w=600&auto=format&fit=crop&q=80', 'ยางมะตูมเยิ้ม 🥚', 1, 1, 1],
-      [4, 'ผักกาดดองผัดน้ำมันงาพาสเทล', 'ผักกาดดองสูตรเด็ด เปรี้ยวนิด หวานเค็มหน่อย ผัดคลุกเคล้าน้ำมันงาหอมกรุ่น', 20, null, 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=600&auto=format&fit=crop&q=80', 'สูตรลับ 🥬', 0, 0, 1],
-      [4, 'ข้าวหอมมะลิสุรินทร์ร้อนๆ', 'ข้าวสวยหอมมะลิแท้ หุงนุ่มละมุน เม็ดสวยเรียงตัว ทานกับน้ำพะโล้ฟินสุดๆ', 15, null, 'https://images.unsplash.com/photo-1516684732162-798a0062be99?w=600&auto=format&fit=crop&q=80', 'นุ่มหอม 🌾', 0, 0, 1],
-      [5, 'ชาไทยเย็นนมสดพาสเทล', 'ชาไทยสูตรโบราณหอมเข้มข้น ท็อปด้วยโฟมนมสดเนียนนุ่ม หวานกำลังดี สีน่ารักสดใส', 35, null, 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?w=600&auto=format&fit=crop&q=80', 'ซิกเนเจอร์ 🧋', 1, 1, 1],
-      [5, 'น้ำเก๊กฮวยหอมหมื่นลี้เย็นฉ่ำ', 'น้ำเก๊กฮวยต้มสดหวานน้อย หอมกลิ่นดอกเก๊กฮวยแท้ ดื่มแล้วสดชื่น ดับกระหายคลายร้อน', 25, null, 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=600&auto=format&fit=crop&q=80', 'สดชื่น 🌼', 0, 1, 1],
-      [5, 'ลอดช่องสยามกะทิสดอบควันเทียน', 'เส้นลอดช่องใบเตยเหนียวนุ่ม น้ำกะทิเคี่ยวกับน้ำตาลมะพร้าวแท้ หอมควันเทียนชื่นใจ', 35, null, 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=600&auto=format&fit=crop&q=80', 'ของหวานยอดฮิต 🍧', 1, 1, 1]
+      // หมวด 1: ก๋วยเตี๋ยว & เกาเหลาขาหมู
+      [1, 'ก๋วยเตี๋ยวขาหมู', 'ก๋วยเตี๋ยวขาหมูตุ๋นเปื่อยนุ่ม น้ำซุปเข้มข้นหอมเครื่องเทศ เลือกน้ำซุปและเส้นได้ตามชอบ', 79, null, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600&auto=format&fit=crop&q=80', 'แนะนำ', 1, 1, 1],
+      [1, 'ก๋วยเตี๋ยวขาหมู จัมโบ้', 'ก๋วยเตี๋ยวขาหมูชามใหญ่จัดเต็ม ทั้งเนื้อ หนัง และขาหมูตุ๋นชิ้นโต อิ่มจุใจ', 99, null, 'https://images.unsplash.com/photo-1555126634-323283e090fa?w=600&auto=format&fit=crop&q=80', 'จัมโบ้', 1, 1, 1],
+      [1, 'เกาเหลาขาหมู', 'เกาเหลาขาหมูตุ๋นเข้มข้น จัดเต็มขาหมูเนื้อนุ่มหนังเด้ง ทานคู่ข้าวเปล่าเข้ากันลงตัว', 85, null, 'https://images.unsplash.com/photo-1547592180-85f173990554?w=600&auto=format&fit=crop&q=80', 'ยอดนิยม', 1, 1, 1],
+      [1, 'เกาเหลาขาหมู จัมโบ้', 'เกาเหลาขาหมูชามพิเศษไซส์จัมโบ้ ขาหมูแน่นชาม น้ำซุปกลมกล่อม', 105, null, 'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=600&auto=format&fit=crop&q=80', 'จัดเต็ม', 0, 1, 1],
+
+      // หมวด 2: ก๋วยเตี๋ยว & เกาเหลารวมหมู
+      [2, 'ก๋วยเตี๋ยวรวมหมู', 'ก๋วยเตี๋ยวรวมหมู หมูสับ ลูกชิ้นหมู และเครื่องเคียงครบครัน เลือกน้ำซุปและเส้นได้', 60, null, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600&auto=format&fit=crop&q=80', '', 1, 0, 1],
+      [2, 'เกาเหลารวมหมู', 'เกาเหลารวมหมูร้อนๆ ซุปเข้มข้น พร้อมหมูสับและลูกชิ้นหมูเต็มคำ', 60, null, 'https://images.unsplash.com/photo-1547592180-85f173990554?w=600&auto=format&fit=crop&q=80', '', 0, 0, 1],
+
+      // หมวด 3: เย็นตาโฟ
+      [3, 'เย็นตาโฟ', 'เย็นตาโฟซอสสูตรเฉพาะของทางร้าน เครื่องแน่น เกี๊ยวกรอบ ลูกชิ้นปลา เลือกเส้นได้ตามชอบ', 60, null, 'https://images.unsplash.com/photo-1555126634-323283e090fa?w=600&auto=format&fit=crop&q=80', '', 1, 1, 1],
+      [3, 'เย็นตาโฟ ต้มยำ', 'เย็นตาโฟต้มยำรสจัดจ้าน หอมพริกมะนาว เปรี้ยวเผ็ดกลมกล่อมลงตัว', 60, null, 'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=600&auto=format&fit=crop&q=80', 'รสเด็ด', 1, 1, 1],
+
+      // หมวด 4: เมนูเพิ่มเติม
+      [4, 'ข้าวเปล่า', 'ข้าวสวยหอมมะลิร้อนๆ นุ่มเรียงเม็ด เหมาะสำหรับทานคู่กับเกาเหลา', 15, null, 'https://images.unsplash.com/photo-1516684732162-798a0062be99?w=600&auto=format&fit=crop&q=80', '', 0, 0, 1],
+      [4, 'เกี๊ยวทอด', 'เกี๊ยวทอดกรอบใหม่ทุกวัน ทานเล่นหรือใส่คู่ก๋วยเตี๋ยวก็อร่อย', 15, null, 'https://images.unsplash.com/photo-1541696432-82c6da8ce7bf?w=600&auto=format&fit=crop&q=80', '', 1, 0, 1],
+      [4, 'แคบหมูไร้มัน', 'แคบหมูไร้มันกรอบฟู สูตรเชียงใหม่แท้ๆ ไม่เลี่ยน ทานคู่ก๋วยเตี๋ยวเข้ากันสุดๆ', 15, null, 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format&fit=crop&q=80', 'กรอบอร่อย', 1, 1, 1]
     ];
 
     sampleItems.forEach(item => insertMenu.run(...item));
@@ -200,13 +213,13 @@ function seedInitialData() {
   const settingsCount = db.prepare('SELECT COUNT(*) as count FROM settings').get().count;
   if (settingsCount === 0) {
     const insertSetting = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
-    insertSetting.run('store_name', 'ร้านขาหมูพาสเทล "หวานละมุน" (Wan Lamun)');
-    insertSetting.run('store_slogan', 'ขาหมูสูตรโบราณตุ๋น 12 ชม. ละมุนลิ้นในบรรยากาศพาสเทล');
+    insertSetting.run('store_name', 'ก๋วยเตี๋ยวขาหมู เชียงใหม่');
+    insertSetting.run('store_slogan', 'อร่อยเข้มข้น จัดเต็มทุกชาม');
     insertSetting.run('store_status', 'open');
-    insertSetting.run('promptpay_number', '089-123-4567');
-    insertSetting.run('promptpay_name', 'ร้านข้าวขาหมูหวานละมุน');
-    insertSetting.run('contact_phone', '089-123-4567');
-    insertSetting.run('store_address', '88/9 ถ.พาสเทลสายหวาน แขวงบางรัก เขตบางรัก กทม.');
+    insertSetting.run('promptpay_number', '084-284-1808');
+    insertSetting.run('promptpay_name', 'ก๋วยเตี๋ยวขาหมู เชียงใหม่');
+    insertSetting.run('contact_phone', '084-284-1808');
+    insertSetting.run('store_address', 'เชียงใหม่');
     insertSetting.run('opening_hours', 'เปิดบริการทุกวัน 08:30 - 20:30 น.');
   }
 

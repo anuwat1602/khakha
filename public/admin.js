@@ -3,6 +3,13 @@ const API_BASE = (window.location.protocol === 'file:' || (window.location.port 
   ? 'http://localhost:3000' 
   : '';
 
+function resolveImageUrl(url) {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  const clean = url.replace(/^\/+/, '');
+  return API_BASE ? `${API_BASE}/${clean}` : clean;
+}
+
 // admin.js - สคริปต์จัดการครัวและระบบหลังร้าน POS (รองรับ Staff Authentication)
 let currentTab = 'orders';
 let orders = [];
@@ -11,6 +18,7 @@ let categories = [];
 let soundAlertEnabled = true;
 let previousOrderCount = 0;
 let currentStaff = null;
+let isUploadingImage = false;
 
 // Helper: ดึง Auth Token จาก LocalStorage
 function getAuthToken() {
@@ -123,14 +131,14 @@ function showAdminApp() {
     document.getElementById('staffDisplayName').textContent = currentStaff.full_name;
 
     const roleMap = {
-      'manager': { label: 'ผู้จัดการร้าน 👑', avatar: '👑' },
-      'cashier': { label: 'พนักงานแคชเชียร์ 🎀', avatar: '🎀' },
-      'chef': { label: 'หัวหน้าพ่อครัว 👨‍🍳', avatar: '👨‍🍳' }
+      'manager': { label: 'ผู้จัดการร้าน', avatar: '<i class="fa-solid fa-crown"></i>' },
+      'cashier': { label: 'พนักงานแคชเชียร์', avatar: '<i class="fa-solid fa-cash-register"></i>' },
+      'chef': { label: 'หัวหน้าพ่อครัว', avatar: '<i class="fa-solid fa-kitchen-set"></i>' }
     };
 
-    const roleInfo = roleMap[currentStaff.role] || { label: currentStaff.role, avatar: '🌸' };
+    const roleInfo = roleMap[currentStaff.role] || { label: currentStaff.role, avatar: '<i class="fa-solid fa-user"></i>' };
     document.getElementById('staffDisplayRole').textContent = roleInfo.label;
-    document.getElementById('staffAvatar').textContent = roleInfo.avatar;
+    document.getElementById('staffAvatar').innerHTML = roleInfo.avatar;
   }
 }
 
@@ -243,7 +251,7 @@ function toggleSoundAlert() {
 async function fetchOrders(isBackground = false) {
   try {
     const status = document.getElementById('orderStatusFilter').value;
-    let url = '/api/orders';
+    let url = API_BASE + '/api/orders';
     if (status && status !== 'all') url += `?status=${status}`;
 
     const res = await authFetch(url);
@@ -269,101 +277,103 @@ function renderOrdersGrid(list) {
 
   if (!list || list.length === 0) {
     container.innerHTML = `
-      <div class="col-span-full py-16 text-center text-stone-400 bg-white rounded-2xl border border-pink-100">
-        <div class="text-4xl mb-2">🍽️</div>
-        <p class="font-semibold text-stone-600">ไม่มีรายการคำสั่งซื้อในสถานะนี้</p>
+      <div class="col-span-full py-16 text-center text-stone-400 bg-white rounded-xl border border-stone-200">
+        <i class="fa-solid fa-clipboard-list text-3xl mb-2"></i>
+        <p class="font-semibold text-stone-600 text-sm">ไม่มีรายการคำสั่งซื้อในสถานะนี้</p>
       </div>
     `;
     return;
   }
 
   const statusBadges = {
-    'pending': '<span class="badge-pastel badge-butter font-bold">รอเริ่มปรุง 📝</span>',
-    'cooking': '<span class="badge-pastel badge-pink font-bold">กำลังปรุง 🍳</span>',
-    'ready': '<span class="badge-pastel badge-mint font-bold">พร้อมเสิร์ฟ 🛵</span>',
-    'completed': '<span class="badge-pastel badge-lavender">เสร็จสิ้น ✅</span>',
-    'cancelled': '<span class="badge-pastel bg-stone-200 text-stone-600">ยกเลิก ❌</span>'
+    'pending': '<span class="badge-clean badge-amber font-semibold">รอเริ่มปรุง</span>',
+    'cooking': '<span class="badge-clean badge-brand font-semibold">กำลังปรุง</span>',
+    'ready': '<span class="badge-clean badge-emerald font-semibold">พร้อมเสิร์ฟ</span>',
+    'completed': '<span class="badge-clean bg-stone-100 text-stone-700 border border-stone-200">เสร็จสิ้น</span>',
+    'cancelled': '<span class="badge-clean bg-stone-200 text-stone-600">ยกเลิก</span>'
   };
 
   const typeLabels = {
-    'dine-in': '🍽️ ทานที่ร้าน',
-    'takeaway': '🥡 สั่งกลับบ้าน',
-    'delivery': '🛵 เดลิเวอรี่'
+    'dine-in': 'ทานที่ร้าน',
+    'takeaway': 'สั่งกลับบ้าน',
+    'delivery': 'เดลิเวอรี่'
   };
 
   container.innerHTML = list.map(order => `
-    <div class="bg-white rounded-2xl border border-pink-100 shadow-sm p-4 flex flex-col justify-between space-y-3 ${order.status === 'cooking' ? 'ring-2 ring-rose-300' : ''}">
+    <div class="bg-white rounded-xl border border-stone-200 shadow-sm p-4 flex flex-col justify-between space-y-3 ${order.status === 'cooking' ? 'ring-2 ring-red-600/30 border-red-300' : ''}">
       
       <!-- Order Header -->
-      <div class="flex items-start justify-between border-b border-pink-50 pb-2.5">
+      <div class="flex items-start justify-between border-b border-stone-100 pb-2.5">
         <div>
-          <span class="text-[10px] text-stone-400">${new Date(order.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</span>
-          <h4 class="font-extrabold text-rose-600 text-sm tracking-wide">${order.order_number}</h4>
-          <div class="text-xs font-semibold text-stone-700 mt-0.5">
+          <span class="text-[11px] text-stone-400">${new Date(order.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</span>
+          <h4 class="font-bold text-red-700 text-sm tracking-wide">${order.order_number}</h4>
+          <div class="text-xs font-medium text-stone-700 mt-0.5">
             ${typeLabels[order.order_type] || order.order_type}
-            ${order.table_number ? `<span class="text-rose-500 font-bold ml-1">(${order.table_number})</span>` : ''}
+            ${order.table_number ? `<span class="text-red-700 font-semibold ml-1">(${order.table_number})</span>` : ''}
           </div>
         </div>
         <div class="text-right">
           ${statusBadges[order.status] || order.status}
-          <div class="text-[11px] text-stone-400 mt-1">ชำระ: ${order.payment_method === 'promptpay' ? 'พร้อมเพย์' : 'เงินสด'}</div>
+          <div class="text-[11px] text-stone-500 mt-1">ชำระ: ${order.payment_method === 'promptpay' ? 'พร้อมเพย์' : 'เงินสด'}</div>
         </div>
       </div>
 
       <!-- Customer Info -->
-      <div class="text-xs bg-pink-50/40 p-2.5 rounded-xl border border-pink-50 space-y-0.5">
-        <div><span class="text-stone-400">ลูกค้า:</span> <b>${order.customer_name}</b> ${order.customer_phone ? `(${order.customer_phone})` : ''}</div>
-        ${order.delivery_address ? `<div class="text-[11px] text-stone-500"><i class="fa-solid fa-location-dot text-rose-400"></i> ${order.delivery_address}</div>` : ''}
+      <div class="text-xs bg-stone-50 p-2.5 rounded-lg border border-stone-200 space-y-0.5">
+        <div><span class="text-stone-500">ลูกค้า:</span> <b class="text-stone-900">${order.customer_name}</b> ${order.customer_phone ? `(${order.customer_phone})` : ''}</div>
+        ${order.delivery_address ? `<div class="text-[11px] text-stone-600"><i class="fa-solid fa-location-dot text-red-700"></i> ${order.delivery_address}</div>` : ''}
       </div>
 
       <!-- Items List -->
       <div class="space-y-2 text-xs flex-1">
         ${order.items.map(it => `
-          <div class="border-b border-dashed border-stone-100 pb-1.5">
-            <div class="flex justify-between font-bold text-stone-800">
-              <span>${it.quantity}x ${it.item_name} ${it.option_size === 'special' ? '<span class="text-rose-500 text-[10px]">(พิเศษ)</span>' : ''}</span>
+          <div class="border-b border-dashed border-stone-200 pb-1.5">
+            <div class="flex justify-between font-semibold text-stone-900">
+              <span>${it.quantity}x ${it.item_name} ${it.option_size === 'special' ? '<span class="text-red-700 text-[10px]">(พิเศษ)</span>' : ''}</span>
               <span>฿${it.subtotal}</span>
             </div>
+            ${it.soup_type ? `<div class="text-[11px] text-stone-600">น้ำซุป: <b>${it.soup_type}</b></div>` : ''}
+            ${it.noodle_type ? `<div class="text-[11px] text-stone-600">เส้น: <b>${it.noodle_type}</b></div>` : ''}
             ${it.pork_preference ? `<div class="text-[11px] text-stone-500">หมู: ${it.pork_preference}</div>` : ''}
             ${it.extra_toppings ? `<div class="text-[11px] text-stone-500">เพิ่ม: ${it.extra_toppings}</div>` : ''}
-            ${it.notes ? `<div class="text-[11px] text-amber-600 italic">" ${it.notes} "</div>` : ''}
+            ${it.notes ? `<div class="text-[11px] text-amber-700">หมายเหตุ: ${it.notes}</div>` : ''}
           </div>
         `).join('')}
       </div>
 
       <!-- Total Price -->
-      <div class="border-t border-pink-50 pt-2 flex items-center justify-between font-bold text-stone-800 text-sm">
-        <span>ยอดรวม:</span>
-        <span class="text-rose-600 text-base">฿${order.total_amount}</span>
+      <div class="border-t border-stone-100 pt-2 flex items-center justify-between font-bold text-stone-900 text-sm">
+        <span>ยอดรวม</span>
+        <span class="text-red-700 text-base">฿${order.total_amount}</span>
       </div>
 
       <!-- Action Buttons -->
       <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
         ${order.status === 'pending' ? `
-          <button onclick="updateOrderStatus(${order.id}, 'cooking')" class="col-span-2 btn-pastel-primary py-2 font-bold">
-            🍳 เริ่มทำอาหาร
+          <button onclick="updateOrderStatus(${order.id}, 'cooking')" class="col-span-2 btn-primary py-2 font-semibold">
+            เริ่มทำอาหาร
           </button>
         ` : ''}
 
         ${order.status === 'cooking' ? `
-          <button onclick="updateOrderStatus(${order.id}, 'ready')" class="col-span-2 btn-pastel-mint py-2 font-bold">
-            🛵 พร้อมเสิร์ฟ / จัดส่ง
+          <button onclick="updateOrderStatus(${order.id}, 'ready')" class="col-span-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl py-2 font-semibold transition">
+            พร้อมเสิร์ฟ / จัดส่ง
           </button>
         ` : ''}
 
         ${order.status === 'ready' ? `
-          <button onclick="updateOrderStatus(${order.id}, 'completed', 'paid')" class="col-span-2 bg-purple-500 text-white rounded-full py-2 font-bold hover:bg-purple-600 transition shadow">
-            ✅ เช็คบิล / ปิดออเดอร์
+          <button onclick="updateOrderStatus(${order.id}, 'completed', 'paid')" class="col-span-2 bg-stone-800 hover:bg-stone-900 text-white rounded-xl py-2 font-semibold transition">
+            เช็คบิล / ปิดออเดอร์
           </button>
         ` : ''}
 
         ${order.status !== 'completed' && order.status !== 'cancelled' ? `
-          <button onclick="updateOrderStatus(${order.id}, 'cancelled')" class="btn-pastel-secondary py-1 text-stone-400 hover:text-rose-500">
-            ❌ ยกเลิก
+          <button onclick="updateOrderStatus(${order.id}, 'cancelled')" class="btn-secondary py-1.5 text-stone-500 hover:text-red-700">
+            ยกเลิก
           </button>
         ` : ''}
 
-        <button onclick="printOrderReceipt(${order.id})" class="btn-pastel-secondary py-1 ${order.status === 'completed' || order.status === 'cancelled' ? 'col-span-2' : ''}">
+        <button onclick="printOrderReceipt(${order.id})" class="btn-secondary py-1.5 ${order.status === 'completed' || order.status === 'cancelled' ? 'col-span-2' : ''}">
           <i class="fa-solid fa-print"></i> พิมพ์ใบสั่ง
         </button>
       </div>
@@ -434,28 +444,28 @@ async function fetchMenu() {
 function renderMenuTable(items) {
   const tbody = document.getElementById('adminMenuTableBody');
   tbody.innerHTML = items.map(item => `
-    <tr class="hover:bg-pink-50/30 transition">
+    <tr class="hover:bg-stone-50 transition">
       <td class="p-3.5 flex items-center gap-3">
-        <img src="${item.image_url}" class="w-12 h-12 rounded-xl object-cover bg-pink-100" onerror="this.src='https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80'">
+        <img src="${resolveImageUrl(item.image_url)}" class="w-12 h-12 rounded-lg object-cover bg-stone-100 border border-stone-200 shrink-0" onerror="this.src='${resolveImageUrl('image/imgkhamoo.jpg')}'">
         <div>
-          <div class="font-bold text-stone-800 text-sm">${item.name}</div>
-          ${item.badge ? `<span class="badge-pastel badge-pink text-[10px] mt-0.5">${item.badge}</span>` : ''}
+          <div class="font-semibold text-stone-900 text-sm">${item.name}</div>
+          ${item.badge ? `<span class="badge-clean badge-brand text-[10px] mt-0.5">${item.badge}</span>` : ''}
         </div>
       </td>
       <td class="p-3.5 text-stone-600">${item.category_name}</td>
-      <td class="p-3.5 font-bold text-stone-800">
-        ฿${item.price} ${item.price_special ? `<span class="text-rose-500 font-normal">/ ฿${item.price_special}</span>` : ''}
+      <td class="p-3.5 font-bold text-stone-900">
+        ฿${item.price} ${item.price_special ? `<span class="text-red-700 font-normal">/ ฿${item.price_special}</span>` : ''}
       </td>
       <td class="p-3.5">
-        <button onclick="toggleInStock(${item.id}, ${item.in_stock ? 0 : 1})" class="badge-pastel ${item.in_stock ? 'badge-mint' : 'bg-stone-200 text-stone-600'} cursor-pointer">
+        <button onclick="toggleInStock(${item.id}, ${item.in_stock ? 0 : 1})" class="badge-clean ${item.in_stock ? 'badge-emerald' : 'bg-stone-200 text-stone-600'} cursor-pointer">
           ${item.in_stock ? '● มีขาย' : '○ ของหมด'}
         </button>
       </td>
       <td class="p-3.5 text-right space-x-2">
-        <button onclick="editMenuItem(${item.id})" class="text-stone-400 hover:text-rose-500 text-sm">
+        <button onclick="editMenuItem(${item.id})" class="text-stone-400 hover:text-stone-800 text-sm p-1">
           <i class="fa-solid fa-pen-to-square"></i>
         </button>
-        <button onclick="deleteMenuItem(${item.id})" class="text-stone-400 hover:text-rose-500 text-sm">
+        <button onclick="deleteMenuItem(${item.id})" class="text-stone-400 hover:text-red-700 text-sm p-1">
           <i class="fa-solid fa-trash-can"></i>
         </button>
       </td>
@@ -474,14 +484,150 @@ async function toggleInStock(id, newStatus) {
   } catch (err) {}
 }
 
+function setMenuImagePreview(url) {
+  const preview = document.getElementById('menuFormImagePreview');
+  const placeholder = document.getElementById('menuFormImagePlaceholder');
+  const clearBtn = document.getElementById('btnClearMenuImage');
+  const statusEl = document.getElementById('menuImageUploadStatus');
+
+  if (url) {
+    preview.src = resolveImageUrl(url);
+    preview.classList.remove('hidden');
+    placeholder.classList.add('hidden');
+    clearBtn.classList.remove('hidden');
+  } else {
+    preview.src = '';
+    preview.classList.add('hidden');
+    placeholder.classList.remove('hidden');
+    clearBtn.classList.add('hidden');
+  }
+  if (statusEl) {
+    statusEl.textContent = 'รองรับไฟล์ JPG, PNG, WEBP, GIF (ไม่เกิน 5 MB)';
+    statusEl.className = 'text-[11px] text-stone-500';
+  }
+}
+
+function clearMenuImage() {
+  document.getElementById('menuFormImage').value = '';
+  document.getElementById('menuFormImageFile').value = '';
+  setMenuImagePreview('');
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function resizeImageToDataUrl(file, maxWidth = 800, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      let { width, height } = img;
+      if (width > maxWidth) {
+        height = Math.round((height * maxWidth) / width);
+        width = maxWidth;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(objUrl);
+      reject(err);
+    };
+    img.src = objUrl;
+  });
+}
+
+async function handleMenuImageUpload(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    alert('กรุณาเลือกไฟล์รูปภาพเท่านั้น');
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    alert('ขนาดไฟล์รูปภาพต้องไม่เกิน 5 MB');
+    return;
+  }
+
+  const statusEl = document.getElementById('menuImageUploadStatus');
+  statusEl.textContent = 'กำลังอัปโหลดรูปภาพ...';
+  statusEl.className = 'text-[11px] text-red-700 font-medium';
+  isUploadingImage = true;
+
+  // แสดงตัวอย่างทันทีจากไฟล์ที่เลือก
+  const instantUrl = URL.createObjectURL(file);
+  setMenuImagePreview(instantUrl);
+
+  try {
+    const dataUrl = await readFileAsDataUrl(file);
+
+    const res = await authFetch(API_BASE + '/api/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: file.name, dataUrl })
+    });
+
+    if (res.ok) {
+      const json = await res.json();
+      if (json.success && json.url) {
+        document.getElementById('menuFormImage').value = json.url;
+        const preview = document.getElementById('menuFormImagePreview');
+        preview.onerror = () => { preview.src = dataUrl; };
+        setMenuImagePreview(json.url);
+        URL.revokeObjectURL(instantUrl);
+        statusEl.textContent = 'อัปโหลดรูปภาพเรียบร้อยแล้ว';
+        statusEl.className = 'text-[11px] text-emerald-700 font-medium';
+        return;
+      }
+    }
+
+    // กรณีเซิร์ฟเวอร์ยังไม่ได้รีสตาร์ท (404 /api/upload) ให้ย่อรูปเป็น Data URL สำรองเพื่อให้เปลี่ยนรูปได้ทันที
+    const compressedUrl = await resizeImageToDataUrl(file, 700, 0.78);
+    document.getElementById('menuFormImage').value = compressedUrl;
+    setMenuImagePreview(compressedUrl);
+    URL.revokeObjectURL(instantUrl);
+    statusEl.textContent = 'เตรียมรูปภาพเรียบร้อยแล้ว (กดบันทึกเมนูเพื่อใช้งาน)';
+    statusEl.className = 'text-[11px] text-emerald-700 font-medium';
+  } catch (err) {
+    console.error('Upload error:', err);
+    try {
+      const compressedUrl = await resizeImageToDataUrl(file, 700, 0.78);
+      document.getElementById('menuFormImage').value = compressedUrl;
+      setMenuImagePreview(compressedUrl);
+      statusEl.textContent = 'เตรียมรูปภาพเรียบร้อยแล้ว (กดบันทึกเมนูเพื่อใช้งาน)';
+      statusEl.className = 'text-[11px] text-emerald-700 font-medium';
+    } catch (e2) {
+      statusEl.textContent = 'เกิดข้อผิดพลาดในการอัปโหลดรูปภาพ';
+      statusEl.className = 'text-[11px] text-red-700 font-medium';
+    }
+    URL.revokeObjectURL(instantUrl);
+  } finally {
+    isUploadingImage = false;
+  }
+}
+
 function openAddMenuModal() {
   document.getElementById('editMenuId').value = '';
-  document.getElementById('menuModalTitle').textContent = 'เพิ่มเมนูอาหารใหม่ 🍲';
+  document.getElementById('menuModalTitle').textContent = 'เพิ่มเมนูอาหารใหม่';
   document.getElementById('menuFormName').value = '';
   document.getElementById('menuFormPrice').value = '';
   document.getElementById('menuFormPriceSpecial').value = '';
   document.getElementById('menuFormDesc').value = '';
   document.getElementById('menuFormImage').value = '';
+  document.getElementById('menuFormImageFile').value = '';
+  setMenuImagePreview('');
   document.getElementById('menuFormBadge').value = '';
   document.getElementById('menuFormInStock').checked = true;
   document.getElementById('menuFormPopular').checked = false;
@@ -493,13 +639,15 @@ function editMenuItem(id) {
   if (!item) return;
 
   document.getElementById('editMenuId').value = item.id;
-  document.getElementById('menuModalTitle').textContent = 'แก้ไขเมนูอาหาร 🌸';
+  document.getElementById('menuModalTitle').textContent = 'แก้ไขเมนูอาหาร';
   document.getElementById('menuFormName').value = item.name;
   document.getElementById('menuFormCategory').value = item.category_id;
   document.getElementById('menuFormPrice').value = item.price;
   document.getElementById('menuFormPriceSpecial').value = item.price_special || '';
   document.getElementById('menuFormDesc').value = item.description || '';
   document.getElementById('menuFormImage').value = item.image_url || '';
+  document.getElementById('menuFormImageFile').value = '';
+  setMenuImagePreview(item.image_url || '');
   document.getElementById('menuFormBadge').value = item.badge || '';
   document.getElementById('menuFormInStock').checked = item.in_stock === 1;
   document.getElementById('menuFormPopular').checked = item.is_popular === 1;
@@ -513,6 +661,10 @@ function closeMenuModal() {
 
 async function saveMenuItem(e) {
   e.preventDefault();
+  if (isUploadingImage) {
+    alert('กำลังอัปโหลดรูปภาพ กรุณารอสักครู่');
+    return;
+  }
   const id = document.getElementById('editMenuId').value;
   const payload = {
     name: document.getElementById('menuFormName').value.trim(),
@@ -527,7 +679,7 @@ async function saveMenuItem(e) {
   };
 
   try {
-    const url = id ? `/api/menu/${id}` : '/api/menu';
+    const url = API_BASE + (id ? `/api/menu/${id}` : '/api/menu');
     const method = id ? 'PUT' : 'POST';
 
     const res = await authFetch(url, {
@@ -562,15 +714,15 @@ async function fetchReviews() {
     if (json.success) {
       const container = document.getElementById('adminReviewsContainer');
       container.innerHTML = json.data.map(r => `
-        <div class="bg-white p-4 rounded-2xl border border-pink-100 shadow-sm space-y-2">
+        <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm space-y-2">
           <div class="flex items-center justify-between">
-            <span class="font-bold text-stone-800 text-sm font-cute">${r.customer_name}</span>
+            <span class="font-semibold text-stone-900 text-sm">${r.customer_name}</span>
             <div class="text-amber-400 text-xs">
               ${Array(r.rating).fill('<i class="fa-solid fa-star"></i>').join('')}
             </div>
           </div>
-          <p class="text-xs text-stone-600 font-light">"${r.comment}"</p>
-          <div class="text-[10px] text-stone-400">${new Date(r.created_at).toLocaleString('th-TH')}</div>
+          <p class="text-xs sm:text-sm text-stone-600">"${r.comment}"</p>
+          <div class="text-[11px] text-stone-400">${new Date(r.created_at).toLocaleString('th-TH')}</div>
         </div>
       `).join('');
     }
@@ -589,7 +741,7 @@ function printOrderReceipt(orderId) {
     <head>
       <title>ใบสั่งอาหาร ${order.order_number}</title>
       <style>
-        body { font-family: 'Kanit', sans-serif; padding: 20px; font-size: 13px; color: #222; }
+        body { font-family: 'Noto Sans Thai', sans-serif; padding: 20px; font-size: 13px; color: #1c1917; }
         .text-center { text-align: center; }
         .font-bold { font-weight: bold; }
         .divider { border-bottom: 1px dashed #bbb; margin: 10px 0; }
@@ -597,7 +749,7 @@ function printOrderReceipt(orderId) {
       </style>
     </head>
     <body>
-      <div class="text-center font-bold" style="font-size: 16px;">🌸 ร้านข้าวขาหมูหวานละมุน 🌸</div>
+      <div class="text-center font-bold" style="font-size: 16px;">ก๋วยเตี๋ยวขาหมู เชียงใหม่</div>
       <div class="text-center" style="font-size: 11px;">ใบสั่งอาหารห้องครัว</div>
       <div class="divider"></div>
       <div><b>เลขที่:</b> ${order.order_number}</div>
@@ -610,7 +762,10 @@ function printOrderReceipt(orderId) {
           <span>${it.quantity}x ${it.item_name} ${it.option_size === 'special' ? '(พิเศษ)' : ''}</span>
           <span>฿${it.subtotal}</span>
         </div>
+        ${it.soup_type ? '<div style="font-size:11px;color:#444;">น้ำซุป: ' + it.soup_type + '</div>' : ''}
+        ${it.noodle_type ? '<div style="font-size:11px;color:#444;">เส้น: ' + it.noodle_type + '</div>' : ''}
         ${it.pork_preference ? '<div style="font-size:11px;color:#666;">หมู: ' + it.pork_preference + '</div>' : ''}
+        ${it.extra_toppings ? '<div style="font-size:11px;color:#666;">เพิ่ม: ' + it.extra_toppings + '</div>' : ''}
         ${it.notes ? '<div style="font-size:11px;color:#c00;">โน้ต: ' + it.notes + '</div>' : ''}
       `).join('')}
       <div class="divider"></div>

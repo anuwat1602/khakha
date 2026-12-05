@@ -1,264 +1,263 @@
 /* =========================================================
-   🌸 ธีมสีพาสเทล ร้านข้าวขาหมูหวานละมุน (Wan Lamun Pastel CSS)
+   ก๋วยเตี๋ยวขาหมู เชียงใหม่ - Clean & Formal Responsive CSS
    ========================================================= */
 
 :root {
-  --bg-main: #FFFDF9;
+  --bg-main: #FAFAF9;
   --bg-card: #FFFFFF;
-  --pastel-pink: #FFCCD5;
-  --pastel-pink-deep: #FF8FA3;
-  --pastel-peach: #FFE5D9;
-  --pastel-peach-deep: #F4A261;
-  --pastel-mint: #D8F3DC;
-  --pastel-mint-deep: #74C69D;
-  --pastel-lavender: #E8EAFF;
-  --pastel-lavender-deep: #9D96E8;
-  --pastel-butter: #FFF3B0;
-  --pastel-caramel: #C89666;
-  --pastel-caramel-deep: #8D5B4C;
-  --text-primary: #382C2C;
-  --text-muted: #7E7070;
-  --border-soft: #F0E6E1;
-  --shadow-pastel: 0 10px 25px -4px rgba(255, 182, 193, 0.25);
-  --shadow-card: 0 8px 20px -3px rgba(180, 140, 130, 0.08);
+  --brand-primary: #B91C1C;
+  --brand-primary-hover: #991B1B;
+  --brand-soft: #FEF2F2;
+  --brand-border: #FECACA;
+  --text-primary: #1C1917;
+  --text-muted: #57534E;
+  --border-soft: #E7E5E4;
+  --shadow-card: 0 2px 10px rgba(28, 25, 23, 0.05);
+  --shadow-hover: 0 10px 24px rgba(28, 25, 23, 0.09);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background-color: var(--bg-main);
   color: var(--text-primary);
-  font-family: 'Kanit', sans-serif;
+  font-family: 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-.font-cute {
-  font-family: 'Mali', cursive, sans-serif;
-}
-
-/* Glassmorphism Header */
+/* Clean Sticky Header */
 .glass-header {
-  background: rgba(255, 253, 249, 0.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 2px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-soft);
 }
 
-/* Pastel Badge Pill */
-.badge-pastel {
+/* Badges */
+.badge-clean {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.3rem 0.75rem;
+  padding: 0.25rem 0.65rem;
   border-radius: 9999px;
-  font-size: 0.825rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  transition: all 0.2s ease;
+  line-height: 1.2;
 }
 
-.badge-pink {
-  background-color: var(--pastel-pink);
-  color: #8A2846;
+.badge-brand {
+  background-color: var(--brand-soft);
+  color: var(--brand-primary);
+  border: 1px solid var(--brand-border);
 }
 
-.badge-mint {
-  background-color: var(--pastel-mint);
-  color: #1E6B4A;
+.badge-emerald {
+  background-color: #ECFDF5;
+  color: #065F46;
+  border: 1px solid #A7F3D0;
 }
 
-.badge-butter {
-  background-color: var(--pastel-butter);
-  color: #8C6A15;
-}
-
-.badge-lavender {
-  background-color: var(--pastel-lavender);
-  color: #4B449A;
+.badge-amber {
+  background-color: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
 }
 
 /* Category Filter Tabs */
 .category-btn {
   background: #FFFFFF;
-  border: 1.5px solid var(--border-soft);
-  color: var(--text-primary);
+  border: 1px solid var(--border-soft);
+  color: var(--text-muted);
   border-radius: 9999px;
-  padding: 0.6rem 1.25rem;
-  font-size: 0.95rem;
+  padding: 0.55rem 1.15rem;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   white-space: nowrap;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+  transition: all 0.2s ease;
+  min-height: 40px;
 }
 
 .category-btn:hover {
-  transform: translateY(-2px);
-  border-color: var(--pastel-pink-deep);
-  box-shadow: 0 6px 16px rgba(255, 143, 163, 0.2);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+  background-color: #FFFBFB;
 }
 
 .category-btn.active {
-  background: linear-gradient(135deg, #FF9A9E 0%, #FECFEF 99%);
+  background-color: var(--brand-primary);
   color: #FFFFFF;
-  border-color: transparent;
-  box-shadow: 0 6px 18px rgba(255, 154, 158, 0.4);
-  transform: translateY(-2px);
+  border-color: var(--brand-primary);
+  box-shadow: 0 4px 12px rgba(185, 28, 28, 0.22);
+}
+
+/* Hide scrollbar for horizontal category strip on mobile */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 /* Food Menu Card */
 .menu-card {
-  background: #FFFFFF;
-  border-radius: 1.5rem;
-  border: 1.5px solid var(--border-soft);
+  background: var(--bg-card);
+  border-radius: 1rem;
+  border: 1px solid var(--border-soft);
   box-shadow: var(--shadow-card);
   overflow: hidden;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
   display: flex;
   flex-direction: column;
 }
 
 .menu-card:hover {
-  transform: translateY(-6px);
-  border-color: var(--pastel-pink);
-  box-shadow: var(--shadow-pastel);
+  transform: translateY(-3px);
+  border-color: #D6D3D1;
+  box-shadow: var(--shadow-hover);
 }
 
 .menu-card-img-wrapper {
   position: relative;
   overflow: hidden;
-  height: 200px;
-  background-color: var(--pastel-peach);
+  height: 180px;
+  background-color: #F5F5F4;
+}
+
+@media (min-width: 640px) {
+  .menu-card-img-wrapper {
+    height: 196px;
+  }
 }
 
 .menu-card-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.5s ease;
+  transition: transform 0.4s ease;
 }
 
 .menu-card:hover .menu-card-img {
-  transform: scale(1.06);
+  transform: scale(1.04);
 }
 
-/* Pastel Buttons */
-.btn-pastel-primary {
-  background: linear-gradient(135deg, #FF8FA3 0%, #FFB7B2 100%);
+/* Buttons */
+.btn-primary {
+  background-color: var(--brand-primary);
   color: #FFFFFF;
   font-weight: 500;
-  border-radius: 9999px;
-  padding: 0.65rem 1.35rem;
-  transition: all 0.25s ease;
-  box-shadow: 0 4px 14px rgba(255, 143, 163, 0.35);
+  border-radius: 0.75rem;
+  padding: 0.6rem 1.25rem;
+  transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  cursor: pointer;
 }
 
-.btn-pastel-primary:hover {
-  background: linear-gradient(135deg, #FB6F92 0%, #FF8FA3 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(255, 143, 163, 0.5);
+.btn-primary:hover {
+  background-color: var(--brand-primary-hover);
+  box-shadow: 0 4px 12px rgba(185, 28, 28, 0.25);
 }
 
-.btn-pastel-secondary {
-  background: #FFF5F7;
-  color: #D94668;
-  border: 1.5px solid #FFD3DD;
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-secondary {
+  background: #FFFFFF;
+  color: var(--text-primary);
+  border: 1px solid var(--border-soft);
   font-weight: 500;
-  border-radius: 9999px;
-  padding: 0.6rem 1.2rem;
+  border-radius: 0.75rem;
+  padding: 0.55rem 1rem;
   transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
 }
 
-.btn-pastel-secondary:hover {
-  background: #FFE8ED;
-  transform: translateY(-1px);
+.btn-secondary:hover {
+  background: #F5F5F4;
+  border-color: #D6D3D1;
 }
 
-.btn-pastel-mint {
-  background: linear-gradient(135deg, #74C69D 0%, #B7E4C7 100%);
-  color: #164E33;
-  font-weight: 600;
-  border-radius: 9999px;
-  padding: 0.65rem 1.35rem;
-  box-shadow: 0 4px 14px rgba(116, 198, 157, 0.35);
-  transition: all 0.25s ease;
-}
-
-.btn-pastel-mint:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(116, 198, 157, 0.5);
-}
-
-/* Floating Cart Badge */
+/* Floating Cart Button (Responsive Mobile Bar / Desktop Pill) */
 .floating-cart-btn {
   position: fixed;
-  bottom: 2rem;
-  right: 2rem;
-  background: linear-gradient(135deg, #FF6B8B 0%, #FF8FA3 100%);
-  color: white;
-  padding: 0.9rem 1.6rem;
-  border-radius: 9999px;
-  box-shadow: 0 10px 30px rgba(255, 107, 139, 0.45);
+  bottom: 1rem;
+  left: 1rem;
+  right: 1rem;
+  background-color: var(--brand-primary);
+  color: #FFFFFF;
+  padding: 0.85rem 1.25rem;
+  border-radius: 1rem;
+  box-shadow: 0 10px 25px rgba(28, 25, 23, 0.22);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.75rem;
   z-index: 40;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-  border: 3px solid rgba(255, 255, 255, 0.8);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+@media (min-width: 640px) {
+  .floating-cart-btn {
+    left: auto;
+    bottom: 1.75rem;
+    right: 1.75rem;
+    padding: 0.85rem 1.5rem;
+    border-radius: 9999px;
+    justify-content: center;
+  }
 }
 
 .floating-cart-btn:hover {
-  transform: scale(1.06) translateY(-4px);
-  box-shadow: 0 14px 35px rgba(255, 107, 139, 0.55);
+  background-color: var(--brand-primary-hover);
+  transform: translateY(-2px);
 }
 
-/* Modal Animations */
+/* Modal */
 .modal-backdrop {
-  background-color: rgba(56, 44, 44, 0.45);
-  backdrop-filter: blur(6px);
-  transition: opacity 0.3s ease;
+  background-color: rgba(28, 25, 23, 0.5);
+  backdrop-filter: blur(4px);
 }
 
 .modal-content {
-  background: #FFFDF9;
-  border-radius: 2rem;
-  border: 2px solid var(--border-soft);
-  box-shadow: 0 25px 50px -12px rgba(180, 140, 130, 0.25);
-  animation: modalPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  background: #FFFFFF;
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 25px 50px -12px rgba(28, 25, 23, 0.25);
+  animation: modalPop 0.22s ease-out;
 }
 
 @keyframes modalPop {
-  0% { transform: scale(0.92); opacity: 0; }
-  100% { transform: scale(1); opacity: 1; }
+  0% { transform: translateY(12px) scale(0.98); opacity: 0; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 
-/* Cute Scrollbar */
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #FFF5EB;
+  background: #F5F5F4;
 }
 ::-webkit-scrollbar-thumb {
-  background: #FFCAD4;
+  background: #D6D3D1;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #FF9AA2;
-}
-
-/* Pulse animation for ready status */
-@keyframes cuteBounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-
-.cute-bounce {
-  animation: cuteBounce 2s infinite ease-in-out;
+  background: #A8A29E;
 }
