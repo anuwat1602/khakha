@@ -1,5 +1,5 @@
-// API BASE URL - รองรับการเปิดผ่าน localhost:3000, Live Server (port 5500), หรือเปิดแบบ file://
-const API_BASE = (window.location.protocol === 'file:' || (window.location.port !== '3000' && window.location.port !== ''))
+// API BASE URL - ใช้ same-origin เมื่อรันบนเซิร์ฟเวอร์จริง และรองรับ Live Server (5500/5501) หรือ file://
+const API_BASE = (window.location.protocol === 'file:' || ['5500', '5501'].includes(window.location.port))
   ? 'http://localhost:3000'
   : '';
 

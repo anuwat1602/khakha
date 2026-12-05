@@ -1,6 +1,6 @@
-// API BASE URL - รองรับการเปิดผ่าน localhost:3000, Live Server (port 5500), หรือเปิดแบบ file://
-const API_BASE = (window.location.protocol === 'file:' || (window.location.port !== '3000' && window.location.port !== '')) 
-  ? 'http://localhost:3000' 
+// API BASE URL - ใช้ same-origin เมื่อรันบนเซิร์ฟเวอร์จริง และรองรับ Live Server (5500/5501) หรือ file://
+const API_BASE = (window.location.protocol === 'file:' || ['5500', '5501'].includes(window.location.port))
+  ? 'http://localhost:3000'
   : '';
 
 function resolveImageUrl(url) {
@@ -571,7 +571,13 @@ async function handleMenuImageUpload(event) {
   setMenuImagePreview(instantUrl);
 
   try {
-    const dataUrl = await readFileAsDataUrl(file);
+    // ย่อขนาดรูปภาพก่อนอัปโหลดหากไฟล์ใหญ่เกิน 400KB เพื่อให้อัปโหลดบนเซิร์ฟเวอร์ได้รวดเร็วและไม่ติด Payload Limit
+    let dataUrl;
+    if (file.size > 400 * 1024 && file.type !== 'image/gif') {
+      dataUrl = await resizeImageToDataUrl(file, 900, 0.82);
+    } else {
+      dataUrl = await readFileAsDataUrl(file);
+    }
 
     const res = await authFetch(API_BASE + '/api/upload', {
       method: 'POST',
@@ -593,7 +599,7 @@ async function handleMenuImageUpload(event) {
       }
     }
 
-    // กรณีเซิร์ฟเวอร์ยังไม่ได้รีสตาร์ท (404 /api/upload) ให้ย่อรูปเป็น Data URL สำรองเพื่อให้เปลี่ยนรูปได้ทันที
+    // กรณี /api/upload ไม่พร้อมใช้งาน ให้ใช้รูปที่ย่อขนาดแล้วแทนเพื่อให้บันทึกได้ทันที
     const compressedUrl = await resizeImageToDataUrl(file, 700, 0.78);
     document.getElementById('menuFormImage').value = compressedUrl;
     setMenuImagePreview(compressedUrl);
@@ -619,6 +625,7 @@ async function handleMenuImageUpload(event) {
 }
 
 function openAddMenuModal() {
+  isUploadingImage = false;
   document.getElementById('editMenuId').value = '';
   document.getElementById('menuModalTitle').textContent = 'เพิ่มเมนูอาหารใหม่';
   document.getElementById('menuFormName').value = '';
@@ -638,6 +645,7 @@ function editMenuItem(id) {
   const item = menuList.find(i => i.id === id);
   if (!item) return;
 
+  isUploadingImage = false;
   document.getElementById('editMenuId').value = item.id;
   document.getElementById('menuModalTitle').textContent = 'แก้ไขเมนูอาหาร';
   document.getElementById('menuFormName').value = item.name;
@@ -665,6 +673,14 @@ async function saveMenuItem(e) {
     alert('กำลังอัปโหลดรูปภาพ กรุณารอสักครู่');
     return;
   }
+
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const originalBtnText = submitBtn ? submitBtn.innerHTML : '';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
+  }
+
   const id = document.getElementById('editMenuId').value;
   const payload = {
     name: document.getElementById('menuFormName').value.trim(),
@@ -691,9 +707,18 @@ async function saveMenuItem(e) {
     if (json.success) {
       closeMenuModal();
       fetchMenu();
+    } else {
+      alert(json.error || 'ไม่สามารถบันทึกเมนูได้');
     }
   } catch (err) {
-    alert('ไม่สามารถบันทึกเมนูได้');
+    if (err.message !== 'Unauthorized') {
+      alert('ไม่สามารถบันทึกเมนูได้ กรุณาลองใหม่อีกครั้ง');
+    }
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = originalBtnText;
+    }
   }
 }
 
