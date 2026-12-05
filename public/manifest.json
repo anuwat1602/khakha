@@ -17,13 +17,13 @@
   ],
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/imgkhamoo192.jpg",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/imgkhamoo512.jpg",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
@@ -37,7 +37,7 @@
       "url": "/admin.html",
       "icons": [
         {
-          "src": "/icon-192.png",
+          "src": "/imgkhamoo192.jpg",
           "sizes": "192x192",
           "type": "image/png"
         }
