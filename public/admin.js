@@ -708,7 +708,7 @@ async function saveMenuItem(e) {
       closeMenuModal();
       fetchMenu();
     } else {
-      alert(json.error || 'ไม่สามารถบันทึกเมนูได้');
+      alert(json.message ? `${json.error}: ${json.message}` : (json.error || 'ไม่สามารถบันทึกเมนูได้'));
     }
   } catch (err) {
     if (err.message !== 'Unauthorized') {

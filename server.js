@@ -473,16 +473,16 @@ const server = http.createServer(async (req, res) => {
       `);
 
       stmt.run(
-        category_id,
-        name,
-        description,
-        price !== undefined ? Number(price) : undefined,
-        price_special !== undefined ? (price_special ? Number(price_special) : null) : undefined,
-        image_url,
-        badge,
-        is_popular !== undefined ? (is_popular ? 1 : 0) : undefined,
-        is_recommended !== undefined ? (is_recommended ? 1 : 0) : undefined,
-        in_stock !== undefined ? (in_stock ? 1 : 0) : undefined,
+        category_id ?? null,
+        name ?? null,
+        description ?? null,
+        price !== undefined && price !== null && price !== '' ? Number(price) : null,
+        price_special !== undefined && price_special !== null && price_special !== '' ? Number(price_special) : null,
+        image_url ?? null,
+        badge ?? null,
+        is_popular !== undefined ? (is_popular ? 1 : 0) : null,
+        is_recommended !== undefined ? (is_recommended ? 1 : 0) : null,
+        in_stock !== undefined ? (in_stock ? 1 : 0) : null,
         id
       );
 
