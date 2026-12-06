@@ -195,8 +195,8 @@
     <div class="max-w-7xl mx-auto px-4 py-5 sm:py-6 w-full flex-1 space-y-5 sm:space-y-6">
 
       <!-- Overview Stats Cards -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm flex items-center gap-3">
+      <div id="overviewStatsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div id="statRevenueCard" class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm flex items-center gap-3">
           <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-red-50 text-red-700 border border-red-100 flex items-center justify-center text-base sm:text-lg shrink-0">
             <i class="fa-solid fa-baht-sign"></i>
           </div>
@@ -238,23 +238,202 @@
       </div>
 
       <!-- Navigation Tabs -->
-      <div class="flex items-center gap-2 overflow-x-auto pb-2 border-b border-stone-200 scrollbar-none">
-        <button onclick="switchTab('orders')" id="tabBtn-orders" class="category-btn active">
+      <div id="adminNavTabs" class="flex items-center gap-2 overflow-x-auto pb-2 border-b border-stone-200 scrollbar-none">
+        <button onclick="switchTab('dashboard')" id="tabBtn-dashboard" class="category-btn hidden">
+          <i class="fa-solid fa-chart-line"></i> แดชบอร์ดเจ้าของร้าน
+        </button>
+        <button onclick="switchTab('orders')" id="tabBtn-orders" class="category-btn hidden">
           <i class="fa-solid fa-kitchen-set"></i> บอร์ดคำสั่งซื้อในครัว
         </button>
-        <button onclick="switchTab('orders-table')" id="tabBtn-orders-table" class="category-btn">
+        <button onclick="switchTab('orders-table')" id="tabBtn-orders-table" class="category-btn hidden">
           <i class="fa-solid fa-table-list"></i> รายการสั่งซื้อ &amp; สรุปยอดขาย
         </button>
-        <button onclick="switchTab('menu')" id="tabBtn-menu" class="category-btn">
+        <button onclick="switchTab('menu')" id="tabBtn-menu" class="category-btn hidden">
           <i class="fa-solid fa-utensils"></i> จัดการเมนูอาหาร
         </button>
-        <button onclick="switchTab('reviews')" id="tabBtn-reviews" class="category-btn">
+        <button onclick="switchTab('reviews')" id="tabBtn-reviews" class="category-btn hidden">
           <i class="fa-solid fa-star"></i> รีวิวจากลูกค้า
         </button>
       </div>
 
+      <!-- TAB 0: OWNER EXECUTIVE & STRATEGY DASHBOARD (ADMIN ONLY) -->
+      <section id="tab-dashboard" class="space-y-5 hidden">
+        <!-- Dashboard Header & Range Filter -->
+        <div class="bg-gradient-to-r from-stone-900 via-stone-800 to-red-950 text-white p-5 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="inline-flex items-center gap-1.5 text-[11px] font-medium bg-white/10 text-amber-300 px-2.5 py-0.5 rounded-full mb-1.5">
+              <i class="fa-solid fa-crown"></i> เฉพาะเจ้าของร้าน / Admin
+            </div>
+            <h2 class="text-lg sm:text-xl font-bold">แดชบอร์ดผู้บริหาร &amp; วิเคราะห์กลยุทธ์ร้าน</h2>
+            <p class="text-xs text-stone-300 mt-0.5">ภาพรวมยอดขาย พฤติกรรมลูกค้า ช่วงเวลาขายดี และคำแนะนำการวางกลยุทธ์จากข้อมูลจริง</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <select id="dashboardRangeFilter" onchange="fetchOwnerDashboard()"
+              class="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-xs font-medium focus:outline-none focus:border-amber-300">
+              <option value="all" class="text-stone-900">ข้อมูลทั้งหมด</option>
+              <option value="7d" class="text-stone-900">7 วันล่าสุด</option>
+              <option value="30d" class="text-stone-900">30 วันล่าสุด</option>
+              <option value="90d" class="text-stone-900">90 วันล่าสุด</option>
+            </select>
+            <button type="button" onclick="fetchOwnerDashboard()"
+              class="px-3 py-2 rounded-xl bg-red-700 hover:bg-red-600 text-white text-xs font-semibold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-rotate"></i> อัปเดต
+            </button>
+          </div>
+        </div>
+
+        <!-- Executive KPI Row (6 Metrics) -->
+        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-sack-dollar text-red-700"></i> รายได้สุทธิ
+            </div>
+            <div class="text-xl font-bold text-stone-900 mt-1" id="dashKpiRevenue">฿0</div>
+            <div class="text-[11px] text-emerald-700 font-medium mt-0.5" id="dashKpiToday">วันนี้ ฿0 (0 บิล)</div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-calculator text-amber-600"></i> ยอดเฉลี่ย/บิล (AOV)
+            </div>
+            <div class="text-xl font-bold text-stone-900 mt-1" id="dashKpiAov">฿0</div>
+            <div class="text-[11px] text-stone-400 mt-0.5" id="dashKpiItemsSold">ขายแล้ว 0 รายการ</div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-bag-shopping text-blue-600"></i> ออเดอร์ใช้งาน
+            </div>
+            <div class="text-xl font-bold text-stone-900 mt-1" id="dashKpiValidOrders">0</div>
+            <div class="text-[11px] text-stone-400 mt-0.5" id="dashKpiCancelRate">ยกเลิก 0%</div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-circle-plus text-emerald-600"></i> อัตราสั่งเพิ่ม (Upsell)
+            </div>
+            <div class="text-xl font-bold text-emerald-700 mt-1" id="dashKpiAddonRate">0%</div>
+            <div class="text-[11px] text-stone-400 mt-0.5">ออเดอร์ที่มีเมนูเพิ่มเติม</div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-repeat text-purple-600"></i> ลูกค้ากลับมาสั่งซ้ำ
+            </div>
+            <div class="text-xl font-bold text-purple-700 mt-1" id="dashKpiRepeatRate">0%</div>
+            <div class="text-[11px] text-stone-400 mt-0.5" id="dashKpiUniqueCust">ลูกค้าทั้งหมด 0 ราย</div>
+          </div>
+
+          <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-star text-amber-500"></i> คะแนนความพึงพอใจ
+            </div>
+            <div class="text-xl font-bold text-amber-600 mt-1" id="dashKpiRating">0.0 / 5</div>
+            <div class="text-[11px] text-stone-400 mt-0.5" id="dashKpiUnpaid">รอชำระ ฿0</div>
+          </div>
+        </div>
+
+        <!-- Strategic Recommendations Panel -->
+        <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-stone-900 text-base flex items-center gap-2">
+                <i class="fa-solid fa-lightbulb text-amber-500"></i> บทวิเคราะห์และข้อเสนอแนะกลยุทธ์ร้าน
+              </h3>
+              <p class="text-xs text-stone-500 mt-0.5">สรุปจุดแข็ง โอกาสเพิ่มยอดขาย และจุดที่ควรปรับปรุงอัตโนมัติจากข้อมูลร้าน</p>
+            </div>
+          </div>
+          <div id="dashStrategicInsights" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <!-- Render from admin.js -->
+          </div>
+        </div>
+
+        <!-- Row 1: Sales Trend & Peak Hours -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="font-bold text-stone-900 text-sm sm:text-base">แนวโน้มยอดขายรายวัน</h3>
+                <p class="text-xs text-stone-500">แสดงสูงสุด 14 วันล่าสุดที่มีออเดอร์</p>
+              </div>
+              <span class="badge-clean badge-brand text-[11px]">รายวัน</span>
+            </div>
+            <div id="dashDailySalesChart" class="pt-2">
+              <!-- Render from admin.js -->
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="font-bold text-stone-900 text-sm sm:text-base">ช่วงเวลาขายดี (Peak Hours)</h3>
+                <p class="text-xs text-stone-500">ช่วยวางแผนจัดคนครัวและเตรียมวัตถุดิบ</p>
+              </div>
+              <span id="dashPeakHourBadge" class="badge-clean badge-amber text-[11px]">ช่วงทอง: -</span>
+            </div>
+            <div id="dashHourlyChart" class="pt-2">
+              <!-- Render from admin.js -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Menu Performance (Best Sellers vs Slow Movers) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3">
+            <div>
+              <h3 class="font-bold text-stone-900 text-sm sm:text-base">อันดับเมนูทำเงินสูงสุด (Star Menus)</h3>
+              <p class="text-xs text-stone-500">เรียงตามยอดขายรวม พร้อมสัดส่วนรายได้</p>
+            </div>
+            <div id="dashTopDishesList" class="space-y-2.5">
+              <!-- Render from admin.js -->
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3">
+            <div>
+              <h3 class="font-bold text-stone-900 text-sm sm:text-base">เมนูที่ควรกระตุ้นยอดขาย / ตรวจสอบสต็อก</h3>
+              <p class="text-xs text-stone-500">เมนูที่มียอดสั่งน้อยที่สุดในช่วงเวลาที่เลือก เหมาะทำโปรโมชัน</p>
+            </div>
+            <div id="dashSlowDishesList" class="space-y-2">
+              <!-- Render from admin.js -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Channel Mix, Payment & Taste Preferences, Top Customers -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+            <div>
+              <h3 class="font-bold text-stone-900 text-sm sm:text-base">สัดส่วนช่องทางขาย &amp; การชำระเงิน</h3>
+              <p class="text-xs text-stone-500">เปรียบเทียบยอดขายและค่าเฉลี่ยต่อบิลแต่ละช่องทาง</p>
+            </div>
+            <div id="dashChannelMix" class="space-y-2.5"></div>
+            <div class="border-t border-stone-100 pt-3">
+              <div class="text-xs font-bold text-stone-700 mb-2">วิธีชำระเงิน</div>
+              <div id="dashPaymentMix" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+            <div>
+              <h3 class="font-bold text-stone-900 text-sm sm:text-base">อินไซต์ความชอบลูกค้า (ซุป / เส้น / เพิ่มเติม)</h3>
+              <p class="text-xs text-stone-500">ช่วยคำนวณปริมาณการต้มน้ำซุปและสั่งซื้อเส้นแต่ละวัน</p>
+            </div>
+            <div id="dashPreferencesPanel" class="space-y-3"></div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-3">
+            <div>
+              <h3 class="font-bold text-stone-900 text-sm sm:text-base">ลูกค้าประจำ / ยอดซื้อสูงสุด (VIP)</h3>
+              <p class="text-xs text-stone-500">กลุ่มลูกค้าหลักสำหรับทำโปรโมชันรักษาฐานลูกค้า</p>
+            </div>
+            <div id="dashTopCustomersList" class="space-y-2"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 1: ORDERS DASHBOARD -->
-      <section id="tab-orders" class="space-y-4">
+      <section id="tab-orders" class="space-y-4 hidden">
 
         <!-- Filter Toolbar -->
         <div

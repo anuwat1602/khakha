@@ -82,6 +82,8 @@ function buildDbConfig() {
     }
   }
 
+  const connectionLimit = Math.max(5, Number(process.env.MYSQL_CONNECTION_LIMIT || 30));
+
   return {
     host,
     port,
@@ -92,8 +94,9 @@ function buildDbConfig() {
     charset: 'utf8mb4',
     decimalNumbers: true,
     waitForConnections: true,
-    connectionLimit: 10,
+    connectionLimit,
     queueLimit: 0,
+    connectTimeout: 10000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000
   };

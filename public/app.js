@@ -21,6 +21,24 @@ let cart = [];
 let currentModalItem = null;
 let currentModalQty = 1;
 let currentRating = 5;
+let isSubmittingOrder = false;
+let pendingOrderRequestId = null;
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function createClientRequestId() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+    return window.crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 // กฎตัวเลือกที่สอดคล้องกับแต่ละรายการอาหาร
 function getItemOptionRules(item) {
@@ -315,26 +333,51 @@ function openFoodModal(itemId) {
     noodleSection.classList.add('hidden');
   }
 
-  // 3. Add-on Options (อ้างอิงสถานะมีขาย/หมดจากรายการเมนูเพิ่มเติมจริง)
+  // 3. Add-on Options (ดึงรายการเมนูเพิ่มเติมจริงจากฐานข้อมูล พร้อมแสดงชื่อและราคาชัดเจน)
   const extraSection = document.getElementById('extraToppingSection');
-  document.querySelectorAll('input[name="opt_extra"]').forEach(cb => {
-    cb.checked = false;
-    const addonItem = allCatalogItems.find(m => m.name === cb.value);
-    const addonOut = addonItem && addonItem.in_stock === 0;
-    cb.disabled = Boolean(addonOut);
-    const labelEl = cb.closest('label');
-    if (labelEl) {
-      labelEl.classList.toggle('opacity-50', Boolean(addonOut));
-      labelEl.classList.toggle('cursor-not-allowed', Boolean(addonOut));
-      const priceSpan = labelEl.querySelector('span:last-child');
-      if (priceSpan) {
-        priceSpan.textContent = addonOut ? 'สินค้าหมด' : `+฿${cb.dataset.price}`;
-        priceSpan.className = addonOut
-          ? 'text-xs font-medium text-stone-500'
-          : 'text-xs sm:text-sm font-semibold text-red-700';
+  const extraListEl = document.getElementById('extraToppingList');
+  const addonItems = allCatalogItems.filter(m => m.category_slug === 'addon');
+
+  if (extraListEl && addonItems.length > 0) {
+    extraListEl.innerHTML = addonItems.map(addon => {
+      const addonOut = Number(addon.in_stock) === 0;
+      const safeName = escapeHtml(addon.name);
+      const addonPrice = Number(addon.price || 0);
+      return `
+        <label class="flex items-center justify-between p-3 rounded-xl border border-stone-200 hover:bg-stone-50 transition ${addonOut ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <input type="checkbox" name="opt_extra" value="${safeName}" data-price="${addonPrice}"
+              ${addonOut ? 'disabled' : ''}
+              onchange="updateModalCalculatedPrice()" class="w-4 h-4 accent-red-700 rounded shrink-0">
+            <span data-addon-name class="text-stone-800 text-xs sm:text-sm font-medium">${safeName}</span>
+          </div>
+          <span data-addon-price class="${addonOut ? 'text-xs font-medium text-stone-500' : 'text-xs sm:text-sm font-semibold text-red-700'} shrink-0 ml-2">
+            ${addonOut ? 'สินค้าหมด' : `+฿${addonPrice}`}
+          </span>
+        </label>
+      `;
+    }).join('');
+  } else {
+    document.querySelectorAll('input[name="opt_extra"]').forEach(cb => {
+      cb.checked = false;
+      const addonItem = allCatalogItems.find(m => m.name === cb.value);
+      const addonOut = addonItem && addonItem.in_stock === 0;
+      cb.disabled = Boolean(addonOut);
+      const labelEl = cb.closest('label');
+      if (labelEl) {
+        labelEl.classList.toggle('opacity-50', Boolean(addonOut));
+        labelEl.classList.toggle('cursor-not-allowed', Boolean(addonOut));
+        const priceSpan = labelEl.querySelector('[data-addon-price]');
+        if (priceSpan) {
+          priceSpan.textContent = addonOut ? 'สินค้าหมด' : `+฿${cb.dataset.price}`;
+          priceSpan.className = addonOut
+            ? 'text-xs font-medium text-stone-500 shrink-0 ml-2'
+            : 'text-xs sm:text-sm font-semibold text-red-700 shrink-0 ml-2';
+        }
       }
-    }
-  });
+    });
+  }
+
   if (rules.hasAddons) {
     extraSection.classList.remove('hidden');
   } else {
@@ -424,6 +467,7 @@ function confirmAddToCart(e) {
   };
 
   cart.push(cartItem);
+  pendingOrderRequestId = null;
   saveCartToStorage();
   updateCartUI();
   closeFoodModal();
@@ -511,6 +555,7 @@ function changeCartQty(cartId, delta) {
   if (item.quantity <= 0) {
     cart = cart.filter(i => i.cart_id !== cartId);
   }
+  pendingOrderRequestId = null;
   saveCartToStorage();
   updateCartUI();
   playUiSound('pop');
@@ -518,6 +563,7 @@ function changeCartQty(cartId, delta) {
 
 function removeCartItem(cartId) {
   cart = cart.filter(i => i.cart_id !== cartId);
+  pendingOrderRequestId = null;
   saveCartToStorage();
   updateCartUI();
   playUiSound('pop');
@@ -553,6 +599,8 @@ function toggleOrderTypeInputs() {
 
 // ---------------- SUBMIT ORDER ----------------
 async function submitOrder() {
+  if (isSubmittingOrder) return;
+
   if (cart.length === 0) {
     alert('กรุณาเลือกรายการอาหารก่อนทำการสั่งซื้อ');
     return;
@@ -588,6 +636,10 @@ async function submitOrder() {
     }
   }
 
+  if (!pendingOrderRequestId) {
+    pendingOrderRequestId = createClientRequestId();
+  }
+
   const payload = {
     order_type: orderType,
     table_number: tableNumber,
@@ -595,10 +647,12 @@ async function submitOrder() {
     customer_phone: customerPhone,
     delivery_address: deliveryAddress,
     payment_method: paymentMethod,
-    items: cart
+    items: cart,
+    client_request_id: pendingOrderRequestId
   };
 
   const btn = document.getElementById('btnSubmitOrder');
+  isSubmittingOrder = true;
   btn.disabled = true;
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังส่งออเดอร์...';
 
@@ -612,6 +666,7 @@ async function submitOrder() {
 
     if (result.success) {
       cart = [];
+      pendingOrderRequestId = null;
       saveCartToStorage();
       updateCartUI();
       closeCartDrawer();
@@ -630,12 +685,14 @@ async function submitOrder() {
       document.getElementById('orderSuccessModal').classList.remove('hidden');
       playUiSound('success');
     } else {
+      pendingOrderRequestId = null;
       alert(result.error || 'เกิดข้อผิดพลาดในการสั่งอาหาร');
     }
   } catch (err) {
     console.error('Error submitting order:', err);
     alert('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง');
   } finally {
+    isSubmittingOrder = false;
     btn.disabled = false;
     btn.innerHTML = '<span>ยืนยันการสั่งอาหาร</span>';
   }

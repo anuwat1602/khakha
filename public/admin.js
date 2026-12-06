@@ -84,9 +84,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Auto refresh every 10 seconds เมื่อล็อกอินแล้ว
   setInterval(() => {
-    if (currentStaff && (currentTab === 'orders' || currentTab === 'orders-table')) {
+    if (!currentStaff) return;
+    if (currentTab === 'orders' && canAccessTab('orders')) {
       fetchOrders(true);
+      fetchStats();
+    } else if (currentTab === 'orders-table' && canAccessTab('orders-table')) {
       fetchAllOrdersForTable();
+      fetchStats();
+    } else if (currentTab === 'dashboard' && canAccessTab('dashboard')) {
+      fetchOwnerDashboard();
       fetchStats();
     }
   }, 10000);
@@ -124,6 +130,51 @@ function showLoginScreen() {
   document.getElementById('adminApp').classList.add('hidden');
 }
 
+const ALL_ADMIN_TABS = ['dashboard', 'orders', 'orders-table', 'menu', 'reviews'];
+
+function isAdminUser(staff = currentStaff) {
+  return Boolean(staff && (staff.username === 'admin' || staff.role === 'admin' || staff.role === 'manager'));
+}
+
+function getAllowedTabsForStaff(staff = currentStaff) {
+  if (!staff) return [];
+  if (isAdminUser(staff)) return ['dashboard', 'orders', 'orders-table', 'menu', 'reviews'];
+  if (staff.role === 'chef') return ['orders'];
+  if (staff.role === 'cashier') return ['orders-table'];
+  return ['orders'];
+}
+
+function canAccessTab(tab, staff = currentStaff) {
+  return getAllowedTabsForStaff(staff).includes(tab);
+}
+
+function applyRolePermissions() {
+  const allowedTabs = getAllowedTabsForStaff(currentStaff);
+  const isChef = currentStaff && currentStaff.role === 'chef' && !isAdminUser(currentStaff);
+
+  // แสดง/ซ่อนปุ่มแท็บตามสิทธิ์ของแต่ละตำแหน่ง
+  ALL_ADMIN_TABS.forEach(tab => {
+    const btn = document.getElementById(`tabBtn-${tab}`);
+    const section = document.getElementById(`tab-${tab}`);
+    const allowed = allowedTabs.includes(tab);
+    if (btn) btn.classList.toggle('hidden', !allowed);
+    if (section && !allowed) section.classList.add('hidden');
+  });
+
+  // หัวหน้าครัวไม่จำเป็นต้องเห็นการ์ดยอดขายรวมด้านบน
+  const revCard = document.getElementById('statRevenueCard');
+  const statsGrid = document.getElementById('overviewStatsGrid');
+  if (revCard) revCard.classList.toggle('hidden', Boolean(isChef));
+  if (statsGrid) {
+    statsGrid.classList.toggle('lg:grid-cols-3', Boolean(isChef));
+    statsGrid.classList.toggle('lg:grid-cols-4', !isChef);
+  }
+
+  // เลือกแท็บเริ่มต้นตามตำแหน่งอัตโนมัติ (รอ loadInitialData ดึงข้อมูลรอบเดียว)
+  const defaultTab = allowedTabs[0] || 'orders';
+  switchTab(defaultTab, true);
+}
+
 function showAdminApp() {
   document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('adminApp').classList.remove('hidden');
@@ -133,7 +184,8 @@ function showAdminApp() {
     document.getElementById('staffDisplayName').textContent = currentStaff.full_name;
 
     const roleMap = {
-      'manager': { label: 'ผู้จัดการร้าน', avatar: '<i class="fa-solid fa-crown"></i>' },
+      'manager': { label: 'ผู้จัดการร้าน / เจ้าของร้าน', avatar: '<i class="fa-solid fa-crown"></i>' },
+      'admin': { label: 'ผู้ดูแลระบบ / เจ้าของร้าน', avatar: '<i class="fa-solid fa-crown"></i>' },
       'cashier': { label: 'พนักงานแคชเชียร์', avatar: '<i class="fa-solid fa-cash-register"></i>' },
       'chef': { label: 'หัวหน้าพ่อครัว', avatar: '<i class="fa-solid fa-kitchen-set"></i>' }
     };
@@ -141,6 +193,8 @@ function showAdminApp() {
     const roleInfo = roleMap[currentStaff.role] || { label: currentStaff.role, avatar: '<i class="fa-solid fa-user"></i>' };
     document.getElementById('staffDisplayRole').textContent = roleInfo.label;
     document.getElementById('staffAvatar').innerHTML = roleInfo.avatar;
+
+    applyRolePermissions();
   }
 }
 
@@ -221,34 +275,57 @@ function togglePasswordVisibility() {
 
 // ---------------- LOAD DATA ----------------
 function loadInitialData() {
-  fetchCategories();
-  fetchOrders();
-  fetchAllOrdersForTable();
   fetchStats();
-  fetchMenu();
-  fetchReviews();
+
+  if (canAccessTab('dashboard')) {
+    fetchOwnerDashboard();
+  }
+  if (canAccessTab('orders')) {
+    fetchOrders();
+  }
+  if (canAccessTab('orders-table')) {
+    fetchAllOrdersForTable();
+  }
+  if (canAccessTab('menu')) {
+    fetchCategories();
+    fetchMenu();
+  }
+  if (canAccessTab('reviews')) {
+    fetchReviews();
+  }
 }
 
 function refreshAllPosData() {
-  fetchOrders();
-  fetchAllOrdersForTable();
   fetchStats();
+  if (canAccessTab('dashboard')) fetchOwnerDashboard();
+  if (canAccessTab('orders')) fetchOrders();
+  if (canAccessTab('orders-table')) fetchAllOrdersForTable();
 }
 
-// Tab Switcher
-function switchTab(tab) {
-  currentTab = tab;
-  ['orders', 'orders-table', 'menu', 'reviews'].forEach(t => {
-    document.getElementById(`tab-${t}`).classList.add('hidden');
-    document.getElementById(`tabBtn-${t}`).classList.remove('active');
+// Tab Switcher (ตรวจสอบสิทธิ์ตามบทบาทก่อนสลับหน้า)
+function switchTab(tab, skipFetch = false) {
+  const allowedTabs = getAllowedTabsForStaff(currentStaff);
+  const targetTab = allowedTabs.includes(tab) ? tab : (allowedTabs[0] || 'orders');
+  currentTab = targetTab;
+
+  ALL_ADMIN_TABS.forEach(t => {
+    const section = document.getElementById(`tab-${t}`);
+    const btn = document.getElementById(`tabBtn-${t}`);
+    if (section) section.classList.add('hidden');
+    if (btn) btn.classList.remove('active');
   });
 
-  document.getElementById(`tab-${tab}`).classList.remove('hidden');
-  document.getElementById(`tabBtn-${tab}`).classList.add('active');
+  const activeSection = document.getElementById(`tab-${targetTab}`);
+  const activeBtn = document.getElementById(`tabBtn-${targetTab}`);
+  if (activeSection) activeSection.classList.remove('hidden');
+  if (activeBtn) activeBtn.classList.add('active');
 
-  if (tab === 'orders-table') fetchAllOrdersForTable();
-  if (tab === 'menu') fetchMenu();
-  if (tab === 'reviews') fetchReviews();
+  if (skipFetch) return;
+  if (targetTab === 'dashboard') fetchOwnerDashboard();
+  if (targetTab === 'orders') fetchOrders();
+  if (targetTab === 'orders-table') fetchAllOrdersForTable();
+  if (targetTab === 'menu') fetchMenu();
+  if (targetTab === 'reviews') fetchReviews();
 }
 
 function toggleSoundAlert() {
@@ -404,9 +481,7 @@ async function updateOrderStatus(orderId, newStatus, paymentStatus = null) {
     });
     const json = await res.json();
     if (json.success) {
-      fetchOrders();
-      fetchAllOrdersForTable();
-      fetchStats();
+      refreshAllPosData();
     }
   } catch (err) {
     alert('เกิดข้อผิดพลาดในการอัปเดตสถานะ');
@@ -904,7 +979,17 @@ function renderOrdersTable() {
 
     const itemsSummary = (order.items || []).map(it => {
       const sizeTag = it.option_size === 'special' ? ' (พิเศษ)' : '';
-      return `<div class="text-xs text-stone-700 leading-snug">• ${it.quantity}x ${escapeHtml(it.item_name)}${sizeTag} <span class="text-stone-400">(${formatBaht(it.subtotal)})</span></div>`;
+      const optionParts = [
+        it.soup_type ? `ซุป: ${escapeHtml(it.soup_type)}` : '',
+        it.noodle_type ? `เส้น: ${escapeHtml(it.noodle_type)}` : '',
+        it.extra_toppings ? `เพิ่มเติม: ${escapeHtml(it.extra_toppings)}` : ''
+      ].filter(Boolean).join(' • ');
+      return `
+        <div class="text-xs text-stone-700 leading-snug">
+          • ${it.quantity}x ${escapeHtml(it.item_name)}${sizeTag} <span class="text-stone-400">(${formatBaht(it.subtotal)})</span>
+          ${optionParts ? `<div class="text-[11px] text-stone-500 pl-3">${optionParts}</div>` : ''}
+        </div>
+      `;
     }).join('');
 
     const isCancelled = order.status === 'cancelled';
@@ -1173,6 +1258,295 @@ async function deleteOrder(orderId, orderNumber) {
   } catch (err) {
     console.error('Error deleting order:', err);
     alert('เกิดข้อผิดพลาดในการลบรายการสั่งซื้อ');
+  }
+}
+
+// ---------------- OWNER EXECUTIVE & STRATEGY DASHBOARD (ADMIN ONLY) ----------------
+async function fetchOwnerDashboard() {
+  if (!isAdminUser(currentStaff)) return;
+
+  const range = document.getElementById('dashboardRangeFilter')?.value || 'all';
+  try {
+    const res = await authFetch(`${API_BASE}/api/dashboard?range=${encodeURIComponent(range)}`);
+    const json = await res.json();
+    if (json.success && json.data) {
+      renderOwnerDashboard(json.data);
+    }
+  } catch (err) {
+    console.error('Error fetching owner dashboard:', err);
+  }
+}
+
+function renderOwnerDashboard(data) {
+  const {
+    kpis,
+    dailySales = [],
+    hourlyOrders = [],
+    peakHour,
+    topDishes = [],
+    slowDishes = [],
+    channelMix = [],
+    paymentMix = [],
+    soupPreferences = [],
+    noodlePreferences = [],
+    addonPerformance = [],
+    customerInsights = {},
+    strategicInsights = []
+  } = data;
+
+  // 1. KPI Cards
+  const setText = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+
+  setText('dashKpiRevenue', formatBaht(kpis.totalRevenue));
+  setText('dashKpiToday', `วันนี้ ${formatBaht(kpis.todayRevenue)} (${kpis.todayOrders} บิล)`);
+  setText('dashKpiAov', formatBaht(kpis.avgOrderValue));
+  setText('dashKpiItemsSold', `ขายได้ ${Number(kpis.totalItemsSold || 0).toLocaleString()} รายการ`);
+  setText('dashKpiValidOrders', `${Number(kpis.validOrders || 0).toLocaleString()} บิล`);
+  setText('dashKpiCancelRate', `ยกเลิก ${kpis.cancelledOrders} บิล (${kpis.cancellationRate}%)`);
+  setText('dashKpiAddonRate', `${kpis.addonAttachRate}%`);
+  setText('dashKpiRepeatRate', `${customerInsights.repeatRate || 0}%`);
+  setText('dashKpiUniqueCust', `ลูกค้า ${customerInsights.uniqueCustomers || 0} ราย (ซ้ำ ${customerInsights.repeatCustomers || 0})`);
+  setText('dashKpiRating', kpis.reviewCount > 0 ? `${kpis.avgRating} / 5` : 'ยังไม่มีรีวิว');
+  setText('dashKpiUnpaid', kpis.unpaidCount > 0 ? `รอชำระ ${formatBaht(kpis.unpaidAmount)} (${kpis.unpaidCount})` : 'ชำระครบทุกบิลแล้ว');
+
+  // 2. Strategic Recommendations
+  const insightsEl = document.getElementById('dashStrategicInsights');
+  if (insightsEl) {
+    if (strategicInsights.length === 0) {
+      insightsEl.innerHTML = '<div class="col-span-full text-xs text-stone-400 py-4 text-center">ยังไม่มีข้อมูลเพียงพอสำหรับการวิเคราะห์กลยุทธ์</div>';
+    } else {
+      const styleMap = {
+        success: 'bg-emerald-50/70 border-emerald-200 text-emerald-900',
+        info: 'bg-blue-50/70 border-blue-200 text-blue-900',
+        warning: 'bg-amber-50/80 border-amber-200 text-amber-950',
+        danger: 'bg-red-50/80 border-red-200 text-red-900'
+      };
+      const iconStyleMap = {
+        success: 'bg-emerald-100 text-emerald-700',
+        info: 'bg-blue-100 text-blue-700',
+        warning: 'bg-amber-100 text-amber-700',
+        danger: 'bg-red-100 text-red-700'
+      };
+
+      insightsEl.innerHTML = strategicInsights.map(item => `
+        <div class="p-3.5 rounded-xl border ${styleMap[item.type] || styleMap.info} flex items-start gap-3">
+          <div class="w-9 h-9 rounded-lg ${iconStyleMap[item.type] || iconStyleMap.info} flex items-center justify-center shrink-0 mt-0.5">
+            <i class="fa-solid ${escapeHtml(item.icon || 'fa-lightbulb')}"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="font-bold text-xs sm:text-sm leading-snug">${escapeHtml(item.title)}</div>
+            <p class="text-xs opacity-85 mt-1 leading-relaxed">${escapeHtml(item.detail)}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  // 3. Daily Sales Trend Chart (Responsive HTML Bar Chart)
+  const dailyEl = document.getElementById('dashDailySalesChart');
+  if (dailyEl) {
+    if (dailySales.length === 0) {
+      dailyEl.innerHTML = '<div class="py-10 text-center text-xs text-stone-400">ยังไม่มีข้อมูลยอดขายในช่วงเวลานี้</div>';
+    } else {
+      const maxRev = Math.max(...dailySales.map(d => d.revenue), 1);
+      dailyEl.innerHTML = `
+        <div class="flex items-end gap-2 h-48 pt-6 pb-1 px-1 overflow-x-auto">
+          ${dailySales.map(d => {
+            const pct = Math.max(8, Math.round((d.revenue / maxRev) * 100));
+            const dt = new Date(`${d.date}T00:00:00`);
+            const shortDate = Number.isNaN(dt.getTime())
+              ? d.date
+              : dt.toLocaleDateString('th-TH', { day: '2-digit', month: 'short' });
+            return `
+              <div class="flex-1 min-w-[44px] flex flex-col items-center justify-end h-full group" title="${shortDate}: ${formatBaht(d.revenue)} (${d.order_count} ออเดอร์)">
+                <div class="text-[10px] font-bold text-stone-700 mb-1 whitespace-nowrap">${formatBaht(d.revenue)}</div>
+                <div class="w-full max-w-[36px] bg-red-600/85 group-hover:bg-red-700 rounded-t-lg transition-all relative" style="height: ${pct}%"></div>
+                <div class="text-[10px] text-stone-500 mt-1.5 whitespace-nowrap">${shortDate}</div>
+                <div class="text-[9px] text-stone-400">${d.order_count} บิล</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+  }
+
+  // 4. Peak Hours Chart
+  const peakBadge = document.getElementById('dashPeakHourBadge');
+  if (peakBadge) {
+    if (peakHour && peakHour.order_count > 0) {
+      const sh = String(peakHour.hour).padStart(2, '0');
+      const eh = String((peakHour.hour + 1) % 24).padStart(2, '0');
+      peakBadge.textContent = `ช่วงทอง: ${sh}:00-${eh}:00 (${peakHour.order_count} บิล)`;
+    } else {
+      peakBadge.textContent = 'ช่วงทอง: ยังไม่มีข้อมูล';
+    }
+  }
+
+  const hourlyEl = document.getElementById('dashHourlyChart');
+  if (hourlyEl) {
+    const activeHours = hourlyOrders.filter(h => h.order_count > 0 || (h.hour >= 8 && h.hour <= 20));
+    const maxCount = Math.max(...activeHours.map(h => h.order_count), 0);
+
+    if (maxCount === 0) {
+      hourlyEl.innerHTML = '<div class="py-10 text-center text-xs text-stone-400">ยังไม่มีข้อมูลช่วงเวลาสั่งซื้อ</div>';
+    } else {
+      hourlyEl.innerHTML = `
+        <div class="flex items-end gap-1.5 h-48 pt-6 pb-1 px-1 overflow-x-auto">
+          ${activeHours.map(h => {
+            const pct = h.order_count > 0 ? Math.max(10, Math.round((h.order_count / maxCount) * 100)) : 4;
+            const isPeak = peakHour && h.hour === peakHour.hour && h.order_count > 0;
+            const hrLabel = `${String(h.hour).padStart(2, '0')}น.`;
+            return `
+              <div class="flex-1 min-w-[26px] flex flex-col items-center justify-end h-full group" title="เวลา ${String(h.hour).padStart(2, '0')}:00 น. • ${h.order_count} ออเดอร์ (${formatBaht(h.revenue)})">
+                <div class="text-[10px] font-bold ${isPeak ? 'text-red-700' : 'text-stone-500'} mb-1">${h.order_count > 0 ? h.order_count : ''}</div>
+                <div class="w-full max-w-[24px] rounded-t-md transition-all ${isPeak ? 'bg-red-700' : (h.order_count > 0 ? 'bg-amber-400 group-hover:bg-amber-500' : 'bg-stone-100')}" style="height: ${pct}%"></div>
+                <div class="text-[10px] ${isPeak ? 'font-bold text-red-700' : 'text-stone-400'} mt-1.5">${hrLabel}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+  }
+
+  // 5. Top Selling Dishes
+  const topEl = document.getElementById('dashTopDishesList');
+  if (topEl) {
+    if (topDishes.length === 0) {
+      topEl.innerHTML = '<div class="py-8 text-center text-xs text-stone-400">ยังไม่มีข้อมูลยอดขายเมนู</div>';
+    } else {
+      const maxSales = Math.max(...topDishes.map(d => d.total_sales), 1);
+      topEl.innerHTML = topDishes.map((d, idx) => {
+        const barPct = Math.max(6, Math.round((d.total_sales / maxSales) * 100));
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-5 h-5 rounded-md ${idx === 0 ? 'bg-red-700 text-white' : 'bg-stone-100 text-stone-600'} font-bold text-[11px] flex items-center justify-center shrink-0">${idx + 1}</span>
+                <span class="font-semibold text-stone-800 truncate">${escapeHtml(d.item_name)}</span>
+              </div>
+              <div class="text-right whitespace-nowrap shrink-0">
+                <span class="font-bold text-stone-900">${formatBaht(d.total_sales)}</span>
+                <span class="text-[11px] text-stone-500 ml-1">(${d.sold_count} ชิ้น • ${d.revenue_share_pct}%)</span>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
+              <div class="h-full ${idx === 0 ? 'bg-red-700' : 'bg-red-400'} rounded-full" style="width: ${barPct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  // 6. Slow-Moving Dishes & Stock Watch
+  const slowEl = document.getElementById('dashSlowDishesList');
+  if (slowEl) {
+    if (slowDishes.length === 0) {
+      slowEl.innerHTML = '<div class="py-8 text-center text-xs text-stone-400">ไม่มีรายการเมนู</div>';
+    } else {
+      slowEl.innerHTML = slowDishes.map(m => `
+        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 text-xs">
+          <div class="min-w-0">
+            <div class="font-semibold text-stone-800 truncate">${escapeHtml(m.name)}</div>
+            <div class="text-[11px] text-stone-500">${escapeHtml(m.category_name)} • ฿${m.price}</div>
+          </div>
+          <div class="text-right shrink-0">
+            ${!m.in_stock
+              ? '<span class="badge-clean bg-red-50 text-red-700 border border-red-200 text-[10px]">ปิดสต็อกหมด</span>'
+              : (m.sold_count === 0
+                  ? '<span class="badge-clean badge-amber text-[10px]">ยังไม่มียอดขาย</span>'
+                  : `<span class="font-semibold text-stone-700">ขายได้ ${m.sold_count} ชิ้น</span>`)}
+            <div class="text-[10px] text-stone-400 mt-0.5">${formatBaht(m.total_sales)}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  // 7. Channel Mix & Payment Mix
+  const channelEl = document.getElementById('dashChannelMix');
+  if (channelEl) {
+    const colorMap = { 'dine-in': 'bg-red-700', 'takeaway': 'bg-amber-500', 'delivery': 'bg-blue-600' };
+    channelEl.innerHTML = channelMix.map(c => `
+      <div class="space-y-1 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-stone-800">${escapeHtml(c.label)}</span>
+          <span class="text-stone-600"><b>${formatBaht(c.revenue)}</b> (${c.count} บิล • ${c.revenue_pct}%)</span>
+        </div>
+        <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
+          <div class="h-full ${colorMap[c.key] || 'bg-stone-500'} rounded-full" style="width: ${Math.max(c.count > 0 ? 4 : 0, c.revenue_pct)}%"></div>
+        </div>
+        <div class="text-[10px] text-stone-400">ยอดเฉลี่ยต่อบิล: ${formatBaht(c.avg_order_value)}</div>
+      </div>
+    `).join('');
+  }
+
+  const payEl = document.getElementById('dashPaymentMix');
+  if (payEl) {
+    payEl.innerHTML = paymentMix.map(p => `
+      <div class="flex items-center justify-between text-xs bg-stone-50 px-3 py-2 rounded-lg border border-stone-200/70">
+        <span class="font-medium ${p.key === 'promptpay' ? 'text-blue-700' : 'text-emerald-700'}">
+          <i class="fa-solid ${p.key === 'promptpay' ? 'fa-qrcode' : 'fa-money-bill-wave'} mr-1"></i>${escapeHtml(p.label)}
+        </span>
+        <span class="text-stone-700"><b>${formatBaht(p.revenue)}</b> <span class="text-stone-400">(${p.order_pct}%)</span></span>
+      </div>
+    `).join('');
+  }
+
+  // 8. Taste Preferences (Soup, Noodle, Add-ons)
+  const prefEl = document.getElementById('dashPreferencesPanel');
+  if (prefEl) {
+    const renderTagList = (title, items, badgeClass) => {
+      if (!items || items.length === 0) {
+        return `<div><div class="text-xs font-bold text-stone-700 mb-1">${title}</div><div class="text-[11px] text-stone-400">ยังไม่มีข้อมูล</div></div>`;
+      }
+      return `
+        <div>
+          <div class="text-xs font-bold text-stone-700 mb-1.5">${title}</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${items.slice(0, 5).map(it => `
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border ${badgeClass}">
+                ${escapeHtml(it.name)} <b class="opacity-90">(${it.count})</b>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    };
+
+    prefEl.innerHTML =
+      renderTagList('น้ำซุปยอดนิยม', soupPreferences, 'bg-red-50 text-red-800 border-red-200') +
+      renderTagList('เส้นที่ลูกค้าเลือกบ่อย', noodlePreferences, 'bg-amber-50 text-amber-900 border-amber-200') +
+      renderTagList('เมนูเพิ่มเติมขายดี (Add-ons)', addonPerformance, 'bg-emerald-50 text-emerald-800 border-emerald-200');
+  }
+
+  // 9. Top VIP Customers
+  const custEl = document.getElementById('dashTopCustomersList');
+  if (custEl) {
+    const topCustomers = customerInsights.topCustomers || [];
+    if (topCustomers.length === 0) {
+      custEl.innerHTML = '<div class="py-8 text-center text-xs text-stone-400">ยังไม่มีข้อมูลลูกค้า</div>';
+    } else {
+      custEl.innerHTML = topCustomers.map((c, idx) => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-50 border border-stone-200/80 text-xs">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-7 h-7 rounded-full ${idx === 0 ? 'bg-amber-100 text-amber-700' : 'bg-stone-200 text-stone-600'} font-bold flex items-center justify-center shrink-0">
+              ${idx + 1}
+            </div>
+            <div class="min-w-0">
+              <div class="font-semibold text-stone-900 truncate">${escapeHtml(c.name)}</div>
+              <div class="text-[11px] text-stone-500">สั่งซื้อ ${c.order_count} ครั้ง${c.phone ? ` • ${escapeHtml(c.phone)}` : ''}</div>
+            </div>
+          </div>
+          <div class="font-bold text-red-700 whitespace-nowrap shrink-0">${formatBaht(c.total_spent)}</div>
+        </div>
+      `).join('');
+    }
   }
 }
 
