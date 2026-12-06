@@ -173,7 +173,7 @@
           </button>
 
           <!-- Refresh -->
-          <button onclick="fetchOrders(); fetchStats();"
+          <button onclick="refreshAllPosData()"
             class="btn-primary py-2 px-2.5 sm:px-3 text-xs" title="รีเฟรชข้อมูล">
             <i class="fa-solid fa-arrows-rotate"></i>
             <span class="hidden sm:inline">รีเฟรช</span>
@@ -242,6 +242,9 @@
         <button onclick="switchTab('orders')" id="tabBtn-orders" class="category-btn active">
           <i class="fa-solid fa-kitchen-set"></i> บอร์ดคำสั่งซื้อในครัว
         </button>
+        <button onclick="switchTab('orders-table')" id="tabBtn-orders-table" class="category-btn">
+          <i class="fa-solid fa-table-list"></i> รายการสั่งซื้อ &amp; สรุปยอดขาย
+        </button>
         <button onclick="switchTab('menu')" id="tabBtn-menu" class="category-btn">
           <i class="fa-solid fa-utensils"></i> จัดการเมนูอาหาร
         </button>
@@ -278,6 +281,113 @@
         <!-- Orders Grid -->
         <div id="ordersGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           <!-- Render from admin.js -->
+        </div>
+      </section>
+
+      <!-- TAB 1.5: CUSTOMER ORDERS TABLE & SALES SUMMARY -->
+      <section id="tab-orders-table" class="space-y-4 hidden">
+        <!-- Filter Bar -->
+        <div class="bg-white p-4 rounded-xl border border-stone-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-stone-900 text-base">ตารางรายการสั่งซื้อลูกค้า &amp; สรุปยอดขาย</h3>
+              <p class="text-xs text-stone-500 mt-0.5">ดูรายละเอียดออเดอร์ทั้งหมด แก้ไข ลบรายการ และสรุปยอดขายตามตัวกรอง</p>
+            </div>
+            <button type="button" onclick="resetOrdersTableFilters()"
+              class="btn-secondary py-1.5 px-3 text-xs self-start sm:self-auto">
+              <i class="fa-solid fa-rotate-left"></i> ล้างตัวกรอง
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"></i>
+              <input type="text" id="tableOrderSearch" oninput="renderOrdersTable()"
+                placeholder="ค้นหาเลขที่ออเดอร์ / ชื่อลูกค้า / เบอร์โทร..."
+                class="w-full pl-9 pr-3 py-2 rounded-lg border border-stone-300 focus:border-red-700 focus:outline-none bg-white">
+            </div>
+
+            <select id="tableOrderStatusFilter" onchange="renderOrdersTable()"
+              class="px-3 py-2 rounded-lg border border-stone-300 focus:border-red-700 focus:outline-none bg-white text-stone-800">
+              <option value="all">สถานะ: ทั้งหมด</option>
+              <option value="pending">รอเริ่มปรุง (Pending)</option>
+              <option value="cooking">กำลังปรุง (Cooking)</option>
+              <option value="ready">พร้อมเสิร์ฟ (Ready)</option>
+              <option value="completed">เสร็จสิ้น (Completed)</option>
+              <option value="cancelled">ยกเลิก (Cancelled)</option>
+            </select>
+
+            <select id="tableOrderPaymentFilter" onchange="renderOrdersTable()"
+              class="px-3 py-2 rounded-lg border border-stone-300 focus:border-red-700 focus:outline-none bg-white text-stone-800">
+              <option value="all">การชำระเงิน: ทั้งหมด</option>
+              <option value="promptpay">PromptPay</option>
+              <option value="cash">เงินสด (Cash)</option>
+            </select>
+
+            <input type="date" id="tableOrderDateFilter" onchange="renderOrdersTable()"
+              title="กรองตามวันที่สั่งซื้อ"
+              class="px-3 py-2 rounded-lg border border-stone-300 focus:border-red-700 focus:outline-none bg-white text-stone-800">
+          </div>
+        </div>
+
+        <!-- Filtered Sales Summary Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white p-3.5 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-coins text-red-700"></i> ยอดขายรวมสุทธิ (ตามตัวกรอง)
+            </div>
+            <div class="text-lg sm:text-xl font-bold text-red-700 mt-1" id="summaryTotalSales">฿0</div>
+            <div class="text-[10px] text-stone-400 mt-0.5" id="summaryExcludedNote">ไม่รวมออเดอร์ที่ยกเลิก</div>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-receipt text-stone-600"></i> จำนวนรายการสั่งซื้อ
+            </div>
+            <div class="text-lg sm:text-xl font-bold text-stone-900 mt-1" id="summaryOrderCount">0 รายการ</div>
+            <div class="text-[10px] text-stone-400 mt-0.5" id="summaryCancelledCount">ยกเลิก 0 รายการ</div>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-qrcode text-blue-600"></i> ยอดชำระ PromptPay
+            </div>
+            <div class="text-lg sm:text-xl font-bold text-blue-700 mt-1" id="summaryPromptpaySales">฿0</div>
+            <div class="text-[10px] text-stone-400 mt-0.5" id="summaryPromptpayCount">0 ออเดอร์</div>
+          </div>
+
+          <div class="bg-white p-3.5 rounded-xl border border-stone-200 shadow-sm">
+            <div class="text-[11px] text-stone-500 flex items-center gap-1.5">
+              <i class="fa-solid fa-money-bill-wave text-emerald-600"></i> ยอดชำระเงินสด
+            </div>
+            <div class="text-lg sm:text-xl font-bold text-emerald-700 mt-1" id="summaryCashSales">฿0</div>
+            <div class="text-[10px] text-stone-400 mt-0.5" id="summaryCashCount">0 ออเดอร์</div>
+          </div>
+        </div>
+
+        <!-- Orders Data Table -->
+        <div class="bg-white rounded-xl border border-stone-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-stone-50 text-stone-600 border-b border-stone-200 text-xs font-semibold">
+                <tr>
+                  <th class="p-3.5 whitespace-nowrap">เลขที่ออเดอร์ / เวลา</th>
+                  <th class="p-3.5 whitespace-nowrap">ลูกค้า &amp; ประเภท</th>
+                  <th class="p-3.5 min-w-[220px]">รายการอาหาร</th>
+                  <th class="p-3.5 whitespace-nowrap">การชำระเงิน</th>
+                  <th class="p-3.5 whitespace-nowrap">สถานะ</th>
+                  <th class="p-3.5 text-right whitespace-nowrap">ยอดรวม (฿)</th>
+                  <th class="p-3.5 text-right whitespace-nowrap">การจัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTableBody" class="divide-y divide-stone-100">
+                <!-- Render from admin.js -->
+              </tbody>
+              <tfoot id="ordersTableFoot" class="bg-red-50/70 border-t-2 border-red-200 font-bold text-stone-900">
+                <!-- Render summary row from admin.js -->
+              </tfoot>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -427,6 +537,128 @@
             บันทึกเมนู
           </button>
           <button type="button" onclick="closeMenuModal()" class="btn-secondary py-2.5 px-4 text-sm">
+            ยกเลิก
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: EDIT CUSTOMER ORDER ================= -->
+  <div id="editOrderModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 hidden">
+    <div class="modal-backdrop fixed inset-0" onclick="closeEditOrderModal()"></div>
+    <div class="modal-content relative z-10 w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto">
+      <button type="button" onclick="closeEditOrderModal()"
+        class="absolute top-4 right-4 w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-600">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <div class="mb-4 pr-8">
+        <h3 class="text-lg font-bold text-stone-900">แก้ไขรายการสั่งซื้อลูกค้า</h3>
+        <p class="text-xs text-stone-500 mt-0.5">เลขที่ออเดอร์: <span id="editOrderNumberDisplay" class="font-bold text-red-700">-</span></p>
+      </div>
+
+      <form onsubmit="saveEditedOrder(event)" class="space-y-4 text-xs sm:text-sm">
+        <input type="hidden" id="editOrderId">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">ชื่อลูกค้า *</label>
+            <input type="text" id="editOrderCustomerName" required
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none">
+          </div>
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">เบอร์โทรศัพท์</label>
+            <input type="text" id="editOrderCustomerPhone" placeholder="เช่น 081-234-5678"
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">ประเภทการสั่ง</label>
+            <select id="editOrderType"
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none bg-white">
+              <option value="dine-in">ทานที่ร้าน</option>
+              <option value="takeaway">สั่งกลับบ้าน</option>
+              <option value="delivery">เดลิเวอรี่</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">หมายเลขโต๊ะ</label>
+            <input type="text" id="editOrderTableNumber" placeholder="เช่น โต๊ะ 1"
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none">
+          </div>
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">สถานะออเดอร์</label>
+            <select id="editOrderStatus"
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none bg-white">
+              <option value="pending">รอเริ่มปรุง</option>
+              <option value="cooking">กำลังปรุง</option>
+              <option value="ready">พร้อมเสิร์ฟ</option>
+              <option value="completed">เสร็จสิ้น</option>
+              <option value="cancelled">ยกเลิก</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">วิธีชำระเงิน</label>
+            <select id="editOrderPaymentMethod"
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none bg-white">
+              <option value="promptpay">PromptPay</option>
+              <option value="cash">เงินสด</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">สถานะการชำระเงิน</label>
+            <select id="editOrderPaymentStatus"
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none bg-white">
+              <option value="pending">รอชำระเงิน</option>
+              <option value="paid">ชำระแล้ว</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">ที่อยู่จัดส่ง (ถ้ามี)</label>
+            <input type="text" id="editOrderDeliveryAddress" placeholder="ระบุที่อยู่สำหรับเดลิเวอรี่"
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none">
+          </div>
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">หมายเหตุเพิ่มเติม</label>
+            <input type="text" id="editOrderSpecialNote" placeholder="หมายเหตุถึงครัว"
+              class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:border-red-700 focus:outline-none">
+          </div>
+        </div>
+
+        <!-- Editable Items List -->
+        <div class="space-y-2 pt-2 border-t border-stone-200">
+          <div class="flex items-center justify-between gap-2">
+            <label class="font-bold text-stone-800">รายการอาหารในออเดอร์ *</label>
+            <button type="button" onclick="addEditOrderItemRow()"
+              class="btn-secondary py-1.5 px-3 text-xs font-medium">
+              <i class="fa-solid fa-plus text-red-700"></i> เพิ่มรายการ
+            </button>
+          </div>
+
+          <div id="editOrderItemsContainer" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+            <!-- Dynamic item rows rendered by admin.js -->
+          </div>
+
+          <div class="flex items-center justify-between bg-red-50 border border-red-200 rounded-xl px-4 py-2.5">
+            <span class="font-semibold text-stone-700">ยอดรวมสุทธิใหม่:</span>
+            <span id="editOrderTotalPreview" class="text-lg font-bold text-red-700">฿0</span>
+          </div>
+        </div>
+
+        <div class="pt-2 flex gap-2">
+          <button type="submit" id="btnSaveEditedOrder" class="flex-1 btn-primary py-2.5 text-sm font-semibold">
+            <i class="fa-solid fa-floppy-disk"></i> บันทึกการแก้ไข
+          </button>
+          <button type="button" onclick="closeEditOrderModal()" class="btn-secondary py-2.5 px-4 text-sm">
             ยกเลิก
           </button>
         </div>

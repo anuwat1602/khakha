@@ -13,6 +13,7 @@ function resolveImageUrl(url) {
 // admin.js - สคริปต์จัดการครัวและระบบหลังร้าน POS (รองรับ Staff Authentication)
 let currentTab = 'orders';
 let orders = [];
+let allOrders = [];
 let menuList = [];
 let categories = [];
 let soundAlertEnabled = true;
@@ -83,8 +84,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Auto refresh every 10 seconds เมื่อล็อกอินแล้ว
   setInterval(() => {
-    if (currentStaff && currentTab === 'orders') {
+    if (currentStaff && (currentTab === 'orders' || currentTab === 'orders-table')) {
       fetchOrders(true);
+      fetchAllOrdersForTable();
       fetchStats();
     }
   }, 10000);
@@ -221,15 +223,22 @@ function togglePasswordVisibility() {
 function loadInitialData() {
   fetchCategories();
   fetchOrders();
+  fetchAllOrdersForTable();
   fetchStats();
   fetchMenu();
   fetchReviews();
 }
 
+function refreshAllPosData() {
+  fetchOrders();
+  fetchAllOrdersForTable();
+  fetchStats();
+}
+
 // Tab Switcher
 function switchTab(tab) {
   currentTab = tab;
-  ['orders', 'menu', 'reviews'].forEach(t => {
+  ['orders', 'orders-table', 'menu', 'reviews'].forEach(t => {
     document.getElementById(`tab-${t}`).classList.add('hidden');
     document.getElementById(`tabBtn-${t}`).classList.remove('active');
   });
@@ -237,6 +246,7 @@ function switchTab(tab) {
   document.getElementById(`tab-${tab}`).classList.remove('hidden');
   document.getElementById(`tabBtn-${tab}`).classList.add('active');
 
+  if (tab === 'orders-table') fetchAllOrdersForTable();
   if (tab === 'menu') fetchMenu();
   if (tab === 'reviews') fetchReviews();
 }
@@ -395,6 +405,7 @@ async function updateOrderStatus(orderId, newStatus, paymentStatus = null) {
     const json = await res.json();
     if (json.success) {
       fetchOrders();
+      fetchAllOrdersForTable();
       fetchStats();
     }
   } catch (err) {
@@ -754,9 +765,420 @@ async function fetchReviews() {
   } catch (err) {}
 }
 
+// ---------------- ORDERS TABLE & SALES SUMMARY ----------------
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatBaht(num) {
+  const n = Number(num) || 0;
+  return '฿' + n.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
+function formatLocalDateYmd(dateStr) {
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+async function fetchAllOrdersForTable() {
+  try {
+    const res = await authFetch(API_BASE + '/api/orders');
+    const json = await res.json();
+    if (json.success) {
+      allOrders = json.data || [];
+      renderOrdersTable();
+    }
+  } catch (err) {
+    console.error('Error fetching all orders for table:', err);
+  }
+}
+
+function resetOrdersTableFilters() {
+  const searchEl = document.getElementById('tableOrderSearch');
+  const statusEl = document.getElementById('tableOrderStatusFilter');
+  const paymentEl = document.getElementById('tableOrderPaymentFilter');
+  const dateEl = document.getElementById('tableOrderDateFilter');
+  if (searchEl) searchEl.value = '';
+  if (statusEl) statusEl.value = 'all';
+  if (paymentEl) paymentEl.value = 'all';
+  if (dateEl) dateEl.value = '';
+  renderOrdersTable();
+}
+
+function renderOrdersTable() {
+  const tbody = document.getElementById('ordersTableBody');
+  const tfoot = document.getElementById('ordersTableFoot');
+  if (!tbody || !tfoot) return;
+
+  const query = (document.getElementById('tableOrderSearch')?.value || '').trim().toLowerCase();
+  const statusFilter = document.getElementById('tableOrderStatusFilter')?.value || 'all';
+  const paymentFilter = document.getElementById('tableOrderPaymentFilter')?.value || 'all';
+  const dateFilter = document.getElementById('tableOrderDateFilter')?.value || '';
+
+  const filtered = allOrders.filter(ord => {
+    if (statusFilter !== 'all' && ord.status !== statusFilter) return false;
+    if (paymentFilter !== 'all' && ord.payment_method !== paymentFilter) return false;
+    if (dateFilter && formatLocalDateYmd(ord.created_at) !== dateFilter) return false;
+
+    if (query) {
+      const hay = [
+        ord.order_number,
+        ord.customer_name,
+        ord.customer_phone,
+        ord.table_number,
+        ...(ord.items || []).map(i => i.item_name)
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  // คำนวณสรุปยอดขาย (ไม่รวมออเดอร์ที่ยกเลิก)
+  const validOrders = filtered.filter(o => o.status !== 'cancelled');
+  const cancelledOrders = filtered.filter(o => o.status === 'cancelled');
+
+  const totalSales = validOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+  const promptpayOrders = validOrders.filter(o => o.payment_method === 'promptpay');
+  const cashOrders = validOrders.filter(o => o.payment_method === 'cash');
+  const promptpaySales = promptpayOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+  const cashSales = cashOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+
+  document.getElementById('summaryTotalSales').textContent = formatBaht(totalSales);
+  document.getElementById('summaryOrderCount').textContent = `${filtered.length} รายการ`;
+  document.getElementById('summaryCancelledCount').textContent = `ใช้งาน ${validOrders.length} • ยกเลิก ${cancelledOrders.length}`;
+  document.getElementById('summaryPromptpaySales').textContent = formatBaht(promptpaySales);
+  document.getElementById('summaryPromptpayCount').textContent = `${promptpayOrders.length} ออเดอร์`;
+  document.getElementById('summaryCashSales').textContent = formatBaht(cashSales);
+  document.getElementById('summaryCashCount').textContent = `${cashOrders.length} ออเดอร์`;
+
+  const statusBadges = {
+    pending: '<span class="badge-clean badge-amber font-semibold">รอเริ่มปรุง</span>',
+    cooking: '<span class="badge-clean badge-brand font-semibold">กำลังปรุง</span>',
+    ready: '<span class="badge-clean badge-emerald font-semibold">พร้อมเสิร์ฟ</span>',
+    completed: '<span class="badge-clean bg-stone-100 text-stone-700 border border-stone-200">เสร็จสิ้น</span>',
+    cancelled: '<span class="badge-clean bg-stone-200 text-stone-600 line-through">ยกเลิก</span>'
+  };
+
+  const typeLabels = {
+    'dine-in': 'ทานที่ร้าน',
+    takeaway: 'สั่งกลับบ้าน',
+    delivery: 'เดลิเวอรี่'
+  };
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" class="p-10 text-center text-stone-400">
+          <i class="fa-solid fa-table-list text-2xl mb-2 block"></i>
+          ไม่พบรายการคำสั่งซื้อตามเงื่อนไขที่เลือก
+        </td>
+      </tr>
+    `;
+    tfoot.innerHTML = `
+      <tr>
+        <td colspan="5" class="p-3.5 text-right text-xs sm:text-sm text-stone-700">ยอดขายรวมสุทธิ (0 ออเดอร์):</td>
+        <td class="p-3.5 text-right text-base text-red-700 whitespace-nowrap">฿0</td>
+        <td class="p-3.5"></td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(order => {
+    const dt = new Date(order.created_at);
+    const dateLabel = Number.isNaN(dt.getTime())
+      ? '-'
+      : dt.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: '2-digit' });
+    const timeLabel = Number.isNaN(dt.getTime())
+      ? ''
+      : dt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+
+    const itemsSummary = (order.items || []).map(it => {
+      const sizeTag = it.option_size === 'special' ? ' (พิเศษ)' : '';
+      return `<div class="text-xs text-stone-700 leading-snug">• ${it.quantity}x ${escapeHtml(it.item_name)}${sizeTag} <span class="text-stone-400">(${formatBaht(it.subtotal)})</span></div>`;
+    }).join('');
+
+    const isCancelled = order.status === 'cancelled';
+    const paymentBadge = order.payment_method === 'promptpay'
+      ? '<span class="inline-flex items-center gap-1 text-blue-700 font-medium"><i class="fa-solid fa-qrcode"></i> PromptPay</span>'
+      : '<span class="inline-flex items-center gap-1 text-emerald-700 font-medium"><i class="fa-solid fa-money-bill-wave"></i> เงินสด</span>';
+    const payStatusTag = order.payment_status === 'paid'
+      ? '<div class="text-[10px] text-emerald-600 font-semibold mt-0.5">ชำระแล้ว</div>'
+      : '<div class="text-[10px] text-amber-600 font-medium mt-0.5">รอชำระเงิน</div>';
+
+    return `
+      <tr class="hover:bg-stone-50/80 transition ${isCancelled ? 'opacity-65 bg-stone-50/50' : ''}">
+        <td class="p-3.5 align-top whitespace-nowrap">
+          <div class="font-bold text-red-700">${escapeHtml(order.order_number)}</div>
+          <div class="text-[11px] text-stone-500 mt-0.5">${dateLabel} ${timeLabel}</div>
+        </td>
+        <td class="p-3.5 align-top">
+          <div class="font-semibold text-stone-900">${escapeHtml(order.customer_name)}</div>
+          ${order.customer_phone ? `<div class="text-[11px] text-stone-500">${escapeHtml(order.customer_phone)}</div>` : ''}
+          <div class="text-[11px] text-stone-600 mt-0.5">
+            ${typeLabels[order.order_type] || escapeHtml(order.order_type)}
+            ${order.table_number ? `<span class="text-red-700 font-semibold">(${escapeHtml(order.table_number)})</span>` : ''}
+          </div>
+        </td>
+        <td class="p-3.5 align-top">
+          <div class="space-y-0.5">${itemsSummary || '<span class="text-stone-400">-</span>'}</div>
+          ${order.special_note ? `<div class="text-[11px] text-amber-700 mt-1"><i class="fa-regular fa-note-sticky"></i> ${escapeHtml(order.special_note)}</div>` : ''}
+        </td>
+        <td class="p-3.5 align-top whitespace-nowrap text-xs">
+          ${paymentBadge}
+          ${payStatusTag}
+        </td>
+        <td class="p-3.5 align-top whitespace-nowrap">
+          ${statusBadges[order.status] || escapeHtml(order.status)}
+        </td>
+        <td class="p-3.5 align-top text-right whitespace-nowrap font-bold ${isCancelled ? 'text-stone-400 line-through' : 'text-stone-900'}">
+          ${formatBaht(order.total_amount)}
+        </td>
+        <td class="p-3.5 align-top text-right whitespace-nowrap">
+          <div class="inline-flex items-center justify-end gap-1.5">
+            <button type="button" onclick="openEditOrderModal(${order.id})"
+              class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium transition"
+              title="แก้ไขรายการสั่งซื้อ">
+              <i class="fa-solid fa-pen-to-square"></i> แก้ไข
+            </button>
+            <button type="button" onclick="printOrderReceipt(${order.id})"
+              class="px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs transition"
+              title="พิมพ์ใบสั่งอาหาร">
+              <i class="fa-solid fa-print"></i>
+            </button>
+            <button type="button" onclick="deleteOrder(${order.id}, '${escapeHtml(order.order_number)}')"
+              class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-medium transition"
+              title="ลบรายการสั่งซื้อ">
+              <i class="fa-solid fa-trash"></i> ลบ
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  tfoot.innerHTML = `
+    <tr>
+      <td colspan="5" class="p-3.5 text-right text-xs sm:text-sm text-stone-800">
+        สรุปยอดขายรวมสุทธิ (${validOrders.length} ออเดอร์ที่ใช้งาน${cancelledOrders.length > 0 ? `, ไม่รวมยกเลิก ${cancelledOrders.length} รายการ` : ''}):
+      </td>
+      <td class="p-3.5 text-right text-base sm:text-lg text-red-700 whitespace-nowrap">
+        ${formatBaht(totalSales)}
+      </td>
+      <td class="p-3.5"></td>
+    </tr>
+  `;
+}
+
+// ---------------- EDIT / DELETE CUSTOMER ORDER ----------------
+function openEditOrderModal(orderId) {
+  const order = allOrders.find(o => o.id === orderId) || orders.find(o => o.id === orderId);
+  if (!order) return;
+
+  document.getElementById('editOrderId').value = order.id;
+  document.getElementById('editOrderNumberDisplay').textContent = order.order_number;
+  document.getElementById('editOrderCustomerName').value = order.customer_name || '';
+  document.getElementById('editOrderCustomerPhone').value = order.customer_phone || '';
+  document.getElementById('editOrderType').value = order.order_type || 'dine-in';
+  document.getElementById('editOrderTableNumber').value = order.table_number || '';
+  document.getElementById('editOrderStatus').value = order.status || 'pending';
+  document.getElementById('editOrderPaymentMethod').value = order.payment_method || 'promptpay';
+  document.getElementById('editOrderPaymentStatus').value = order.payment_status || 'pending';
+  document.getElementById('editOrderDeliveryAddress').value = order.delivery_address || '';
+  document.getElementById('editOrderSpecialNote').value = order.special_note || '';
+
+  const container = document.getElementById('editOrderItemsContainer');
+  container.innerHTML = '';
+
+  const items = Array.isArray(order.items) && order.items.length > 0 ? order.items : [];
+  if (items.length === 0) {
+    addEditOrderItemRow();
+  } else {
+    items.forEach(it => addEditOrderItemRow(it));
+  }
+
+  recalcEditOrderTotal();
+  document.getElementById('editOrderModal').classList.remove('hidden');
+}
+
+function closeEditOrderModal() {
+  document.getElementById('editOrderModal').classList.add('hidden');
+}
+
+function addEditOrderItemRow(item = null) {
+  const container = document.getElementById('editOrderItemsContainer');
+  const row = document.createElement('div');
+  row.className = 'edit-order-item-row grid grid-cols-12 gap-2 items-center bg-stone-50 p-2.5 rounded-xl border border-stone-200';
+  row.dataset.menuItemId = item?.menu_item_id || '';
+  row.dataset.porkPreference = item?.pork_preference || '';
+  row.dataset.soupType = item?.soup_type || '';
+  row.dataset.noodleType = item?.noodle_type || '';
+  row.dataset.extraToppings = item?.extra_toppings || '';
+  row.dataset.notes = item?.notes || '';
+
+  row.innerHTML = `
+    <div class="col-span-12 sm:col-span-5">
+      <input type="text" required placeholder="ชื่อเมนูอาหาร"
+        value="${escapeHtml(item?.item_name || '')}"
+        class="item-name-input w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs focus:border-red-700 focus:outline-none">
+    </div>
+    <div class="col-span-4 sm:col-span-2">
+      <select class="item-size-input w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs focus:border-red-700 focus:outline-none">
+        <option value="normal" ${item?.option_size !== 'special' ? 'selected' : ''}>ธรรมดา</option>
+        <option value="special" ${item?.option_size === 'special' ? 'selected' : ''}>พิเศษ</option>
+      </select>
+    </div>
+    <div class="col-span-3 sm:col-span-2">
+      <input type="number" min="1" step="1" required placeholder="จำนวน"
+        value="${item ? Number(item.quantity) || 1 : 1}"
+        oninput="recalcEditOrderTotal()"
+        class="item-qty-input w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs text-center focus:border-red-700 focus:outline-none">
+    </div>
+    <div class="col-span-4 sm:col-span-2">
+      <input type="number" min="0" step="1" required placeholder="ราคา/หน่วย"
+        value="${item ? Number(item.unit_price) || 0 : 0}"
+        oninput="recalcEditOrderTotal()"
+        class="item-price-input w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs text-right focus:border-red-700 focus:outline-none">
+    </div>
+    <div class="col-span-1 flex justify-end">
+      <button type="button" onclick="removeEditOrderItemRow(this)"
+        class="w-7 h-7 rounded-lg bg-white hover:bg-red-50 text-stone-400 hover:text-red-700 border border-stone-200 flex items-center justify-center transition"
+        title="ลบรายการนี้">
+        <i class="fa-solid fa-xmark text-xs"></i>
+      </button>
+    </div>
+  `;
+
+  container.appendChild(row);
+  recalcEditOrderTotal();
+}
+
+function removeEditOrderItemRow(btn) {
+  const container = document.getElementById('editOrderItemsContainer');
+  if (container.querySelectorAll('.edit-order-item-row').length <= 1) {
+    alert('ออเดอร์ต้องมีรายการอาหารอย่างน้อย 1 รายการ');
+    return;
+  }
+  btn.closest('.edit-order-item-row').remove();
+  recalcEditOrderTotal();
+}
+
+function recalcEditOrderTotal() {
+  const rows = document.querySelectorAll('#editOrderItemsContainer .edit-order-item-row');
+  let total = 0;
+  rows.forEach(row => {
+    const qty = Math.max(0, Number(row.querySelector('.item-qty-input')?.value) || 0);
+    const price = Math.max(0, Number(row.querySelector('.item-price-input')?.value) || 0);
+    total += qty * price;
+  });
+  const preview = document.getElementById('editOrderTotalPreview');
+  if (preview) preview.textContent = formatBaht(total);
+}
+
+async function saveEditedOrder(e) {
+  e.preventDefault();
+  const orderId = Number(document.getElementById('editOrderId').value);
+  if (!orderId) return;
+
+  const rows = document.querySelectorAll('#editOrderItemsContainer .edit-order-item-row');
+  const items = [];
+  for (const row of rows) {
+    const item_name = (row.querySelector('.item-name-input')?.value || '').trim();
+    const option_size = row.querySelector('.item-size-input')?.value || 'normal';
+    const quantity = Math.max(1, parseInt(row.querySelector('.item-qty-input')?.value, 10) || 1);
+    const unit_price = Math.max(0, Number(row.querySelector('.item-price-input')?.value) || 0);
+
+    if (!item_name) {
+      alert('กรุณากรอกชื่อรายการอาหารให้ครบถ้วน');
+      return;
+    }
+
+    items.push({
+      menu_item_id: row.dataset.menuItemId ? Number(row.dataset.menuItemId) : null,
+      item_name,
+      option_size,
+      quantity,
+      unit_price,
+      pork_preference: row.dataset.porkPreference || null,
+      soup_type: row.dataset.soupType || null,
+      noodle_type: row.dataset.noodleType || null,
+      extra_toppings: row.dataset.extraToppings || '',
+      notes: row.dataset.notes || null
+    });
+  }
+
+  const payload = {
+    customer_name: document.getElementById('editOrderCustomerName').value.trim(),
+    customer_phone: document.getElementById('editOrderCustomerPhone').value.trim(),
+    order_type: document.getElementById('editOrderType').value,
+    table_number: document.getElementById('editOrderTableNumber').value.trim(),
+    status: document.getElementById('editOrderStatus').value,
+    payment_method: document.getElementById('editOrderPaymentMethod').value,
+    payment_status: document.getElementById('editOrderPaymentStatus').value,
+    delivery_address: document.getElementById('editOrderDeliveryAddress').value.trim(),
+    special_note: document.getElementById('editOrderSpecialNote').value.trim(),
+    items
+  };
+
+  const btn = document.getElementById('btnSaveEditedOrder');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
+
+  try {
+    const res = await authFetch(API_BASE + `/api/orders/${orderId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json();
+    if (json.success) {
+      closeEditOrderModal();
+      refreshAllPosData();
+    } else {
+      alert(json.error || 'ไม่สามารถแก้ไขรายการสั่งซื้อได้');
+    }
+  } catch (err) {
+    console.error('Error saving edited order:', err);
+    alert('เกิดข้อผิดพลาดในการบันทึกการแก้ไข');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> บันทึกการแก้ไข';
+  }
+}
+
+async function deleteOrder(orderId, orderNumber) {
+  if (!confirm(`ยืนยันการลบรายการสั่งซื้อ "${orderNumber}" ใช่หรือไม่?\nการลบจะไม่สามารถกู้คืนได้`)) {
+    return;
+  }
+
+  try {
+    const res = await authFetch(API_BASE + `/api/orders/${orderId}`, {
+      method: 'DELETE'
+    });
+    const json = await res.json();
+    if (json.success) {
+      refreshAllPosData();
+    } else {
+      alert(json.error || 'ไม่สามารถลบรายการสั่งซื้อได้');
+    }
+  } catch (err) {
+    console.error('Error deleting order:', err);
+    alert('เกิดข้อผิดพลาดในการลบรายการสั่งซื้อ');
+  }
+}
+
 // ---------------- PRINT RECEIPT ----------------
 function printOrderReceipt(orderId) {
-  const order = orders.find(o => o.id === orderId);
+  const order = orders.find(o => o.id === orderId) || allOrders.find(o => o.id === orderId);
   if (!order) return;
 
   const printWindow = window.open('', '_blank', 'width=380,height=600');

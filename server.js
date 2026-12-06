@@ -358,6 +358,7 @@ const server = http.createServer(async (req, res) => {
     const isStaffEndpoint =
       (pathname === '/api/orders' && method === 'GET') ||
       (pathname.startsWith('/api/orders/') && pathname.endsWith('/status')) ||
+      (pathname.startsWith('/api/orders/') && ['PUT', 'DELETE'].includes(method)) ||
       (pathname === '/api/menu' && method === 'POST') ||
       (pathname.startsWith('/api/menu/') && ['PUT', 'DELETE'].includes(method)) ||
       (pathname === '/api/upload' && method === 'POST') ||
@@ -468,6 +469,176 @@ const server = http.createServer(async (req, res) => {
       }
 
       return sendJson(res, 200, { success: true, message: 'อัปเดตสถานะสำเร็จ' });
+    }
+
+    // 11.1 PUT /api/orders/:id (พนักงานแก้ไขรายละเอียดและรายการอาหารในออเดอร์)
+    if (pathname.startsWith('/api/orders/') && !pathname.endsWith('/status') && method === 'PUT') {
+      const id = Number(pathname.split('/')[3]);
+      if (!Number.isInteger(id) || id <= 0) {
+        return sendJson(res, 400, { success: false, error: 'รหัสออเดอร์ไม่ถูกต้อง' });
+      }
+
+      const [existingRows] = await pool.execute('SELECT * FROM orders WHERE id = ?', [id]);
+      const existingOrder = existingRows[0];
+      if (!existingOrder) {
+        return sendJson(res, 404, { success: false, error: 'ไม่พบคำสั่งซื้อนี้' });
+      }
+
+      const body = await getRequestBody(req);
+      const {
+        customer_name,
+        customer_phone,
+        order_type,
+        table_number,
+        delivery_address,
+        special_note,
+        payment_method,
+        payment_status,
+        status,
+        items
+      } = body;
+
+      const validStatuses = ['pending', 'cooking', 'ready', 'completed', 'cancelled'];
+      if (status && !validStatuses.includes(status)) {
+        return sendJson(res, 400, { success: false, error: 'สถานะออเดอร์ไม่ถูกต้อง' });
+      }
+
+      const validOrderTypes = ['dine-in', 'takeaway', 'delivery'];
+      if (order_type && !validOrderTypes.includes(order_type)) {
+        return sendJson(res, 400, { success: false, error: 'ประเภทการสั่งไม่ถูกต้อง' });
+      }
+
+      const validPaymentMethods = ['promptpay', 'cash'];
+      if (payment_method && !validPaymentMethods.includes(payment_method)) {
+        return sendJson(res, 400, { success: false, error: 'วิธีชำระเงินไม่ถูกต้อง' });
+      }
+
+      const validPaymentStatuses = ['pending', 'paid'];
+      if (payment_status && !validPaymentStatuses.includes(payment_status)) {
+        return sendJson(res, 400, { success: false, error: 'สถานะการชำระเงินไม่ถูกต้อง' });
+      }
+
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+
+        let totalAmount = Number(existingOrder.total_amount || 0);
+
+        if (Array.isArray(items)) {
+          if (items.length === 0) {
+            await conn.rollback();
+            return sendJson(res, 400, { success: false, error: 'ต้องมีรายการอาหารอย่างน้อย 1 รายการ' });
+          }
+
+          await conn.execute('DELETE FROM order_items WHERE order_id = ?', [id]);
+
+          totalAmount = 0;
+          for (const it of items) {
+            const itemName = String(it.item_name || '').trim();
+            const quantity = Math.max(1, parseInt(it.quantity, 10) || 1);
+            const unitPrice = Math.max(0, Number(it.unit_price) || 0);
+            if (!itemName) {
+              await conn.rollback();
+              return sendJson(res, 400, { success: false, error: 'กรุณาระบุชื่อรายการอาหารให้ครบถ้วน' });
+            }
+            const subtotal = Number((unitPrice * quantity).toFixed(2));
+            totalAmount += subtotal;
+
+            await conn.execute(
+              `INSERT INTO order_items
+               (order_id, menu_item_id, item_name, option_size, pork_preference, soup_type, noodle_type, extra_toppings, notes, unit_price, quantity, subtotal)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                id,
+                it.menu_item_id ? Number(it.menu_item_id) : null,
+                itemName,
+                it.option_size === 'special' ? 'special' : 'normal',
+                it.pork_preference || null,
+                it.soup_type || null,
+                it.noodle_type || null,
+                it.extra_toppings || '',
+                it.notes || null,
+                unitPrice,
+                quantity,
+                subtotal
+              ]
+            );
+          }
+          totalAmount = Number(totalAmount.toFixed(2));
+        }
+
+        await conn.execute(
+          `UPDATE orders SET
+             customer_name = ?,
+             customer_phone = ?,
+             order_type = ?,
+             table_number = ?,
+             delivery_address = ?,
+             special_note = ?,
+             payment_method = ?,
+             payment_status = ?,
+             status = ?,
+             total_amount = ?
+           WHERE id = ?`,
+          [
+            customer_name !== undefined ? String(customer_name).trim() || existingOrder.customer_name : existingOrder.customer_name,
+            customer_phone !== undefined ? (String(customer_phone).trim() || null) : existingOrder.customer_phone,
+            order_type || existingOrder.order_type,
+            table_number !== undefined ? (String(table_number).trim() || null) : existingOrder.table_number,
+            delivery_address !== undefined ? (String(delivery_address).trim() || null) : existingOrder.delivery_address,
+            special_note !== undefined ? (String(special_note).trim() || null) : existingOrder.special_note,
+            payment_method || existingOrder.payment_method,
+            payment_status || existingOrder.payment_status,
+            status || existingOrder.status,
+            totalAmount,
+            id
+          ]
+        );
+
+        await conn.commit();
+
+        const [[updatedOrder]] = await pool.execute('SELECT * FROM orders WHERE id = ?', [id]);
+        const [updatedItems] = await pool.execute('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC', [id]);
+
+        return sendJson(res, 200, {
+          success: true,
+          message: 'แก้ไขรายการสั่งซื้อสำเร็จ',
+          data: { ...updatedOrder, items: updatedItems }
+        });
+      } catch (txErr) {
+        await conn.rollback();
+        throw txErr;
+      } finally {
+        conn.release();
+      }
+    }
+
+    // 11.2 DELETE /api/orders/:id (พนักงานลบรายการสั่งซื้อ)
+    if (pathname.startsWith('/api/orders/') && !pathname.endsWith('/status') && method === 'DELETE') {
+      const id = Number(pathname.split('/')[3]);
+      if (!Number.isInteger(id) || id <= 0) {
+        return sendJson(res, 400, { success: false, error: 'รหัสออเดอร์ไม่ถูกต้อง' });
+      }
+
+      const [existingRows] = await pool.execute('SELECT id FROM orders WHERE id = ?', [id]);
+      if (existingRows.length === 0) {
+        return sendJson(res, 404, { success: false, error: 'ไม่พบคำสั่งซื้อนี้' });
+      }
+
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        await conn.execute('DELETE FROM order_items WHERE order_id = ?', [id]);
+        await conn.execute('DELETE FROM orders WHERE id = ?', [id]);
+        await conn.commit();
+      } catch (txErr) {
+        await conn.rollback();
+        throw txErr;
+      } finally {
+        conn.release();
+      }
+
+      return sendJson(res, 200, { success: true, message: 'ลบรายการสั่งซื้อเรียบร้อยแล้ว' });
     }
 
     // 12. POST /api/menu (พนักงานเพิ่มเมนูใหม่)
