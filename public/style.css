@@ -36,6 +36,12 @@ body {
   border-bottom: 1px solid var(--border-soft);
 }
 
+/* Hero Background Linear Gradient Fade Mask */
+.hero-mask-fade {
+  -webkit-mask-image: linear-gradient(to bottom, black 60%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 60%, transparent 100%);
+}
+
 /* Badges */
 .badge-clean {
   display: inline-flex;
