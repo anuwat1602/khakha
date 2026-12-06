@@ -5,15 +5,24 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "db:import": "node database.js --import"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   },
   "keywords": [
     "khamoo",
     "pastel",
     "restaurant",
     "pos",
-    "sqlite"
+    "mysql",
+    "sql"
   ],
   "author": "Khamoo Pastel Team",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "mysql2": "^3.11.5"
+  }
 }

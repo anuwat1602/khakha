@@ -1,0 +1,6 @@
+node_modules/
+.env
+.env.local
+khamoo.db
+khamoo.db-shm
+khamoo.db-wal
