@@ -88,29 +88,30 @@
   </header>
 
   <!-- Hero Banner -->
-  <section class="relative overflow-hidden bg-stone-900 border-b border-stone-200 py-10 sm:py-14 px-4">
-    <!-- Hero Background Image with 20% Opacity & Linear Gradient Fade Mask -->
+  <section class="relative overflow-hidden bg-gradient-to-b from-white via-white to-stone-50 py-10 sm:py-14 px-4">
+    <!-- Hero Background Image: 20% Opacity + Linear Gradient Fade Blending into White Website Background -->
     <img src="image/hero-khamoo.jpg" alt="" aria-hidden="true"
-      class="hero-mask-fade absolute inset-0 w-full h-full object-cover object-center opacity-20 mix-blend-lighten scale-105 pointer-events-none select-none">
-    <div class="hero-mask-fade absolute inset-0 bg-gradient-to-r from-stone-950/70 via-stone-900/40 to-transparent pointer-events-none"></div>
+      class="hero-mask-fade absolute inset-0 w-full h-full object-cover object-center opacity-20 mix-blend-multiply scale-105 pointer-events-none select-none">
+    <div class="absolute inset-0 bg-gradient-to-r from-white/70 via-white/30 to-transparent pointer-events-none"></div>
+    <div class="absolute inset-0 bg-gradient-to-b from-transparent via-white/25 to-stone-50 pointer-events-none"></div>
 
     <div class="relative z-10 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
 
       <div class="lg:col-span-7 space-y-4 text-center lg:text-left">
         <div
-          class="inline-flex items-center gap-2 bg-red-900/70 text-red-100 border border-red-400/30 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-medium">
-          <i class="fa-solid fa-bowl-food text-amber-300"></i>
+          class="inline-flex items-center gap-2 bg-red-50/90 text-red-800 border border-red-200 backdrop-blur-sm px-3.5 py-1 rounded-full text-xs font-medium">
+          <i class="fa-solid fa-bowl-food text-red-700"></i>
           สูตรต้นตำรับเชียงใหม่ • สั่งอาหารออนไลน์ได้ทันที
         </div>
 
-        <h2 class="text-2xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight tracking-tight drop-shadow-sm">
+        <h2 class="text-2xl sm:text-4xl lg:text-5xl font-bold text-stone-900 leading-tight tracking-tight">
           ก๋วยเตี๋ยวขาหมู เชียงใหม่<br>
-          <span class="text-amber-300 font-semibold text-xl sm:text-3xl lg:text-4xl block mt-1.5">
+          <span class="text-red-700 font-semibold text-xl sm:text-3xl lg:text-4xl block mt-1.5">
             อร่อยเข้มข้น จัดเต็มทุกชาม
           </span>
         </h2>
 
-        <p class="text-stone-200 text-sm sm:text-base max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+        <p class="text-stone-600 text-sm sm:text-base max-w-2xl mx-auto lg:mx-0 leading-relaxed">
           เลือกอร่อยได้ทั้งก๋วยเตี๋ยวขาหมู เกาเหลาขาหมู รวมหมู และเย็นตาโฟ
           พร้อมน้ำซุป 4 รสชาติ (น้ำใส น้ำตก ต้มยำ น้ำตกต้มยำ) และเส้นให้เลือก 5 ชนิด
         </p>
@@ -120,7 +121,7 @@
           <div class="relative flex items-center">
             <i class="fa-solid fa-magnifying-glass absolute left-4 text-stone-400 text-sm"></i>
             <input type="text" id="searchInput" placeholder="ค้นหาเมนู เช่น ขาหมู, เกาเหลา, เย็นตาโฟ..."
-              class="w-full pl-11 pr-24 py-3 rounded-xl border border-white/20 focus:border-red-500 focus:ring-2 focus:ring-red-500/30 focus:outline-none bg-white/95 text-stone-900 text-sm placeholder-stone-400 shadow-lg transition">
+              class="w-full pl-11 pr-24 py-3 rounded-xl border border-stone-300 focus:border-red-700 focus:ring-2 focus:ring-red-100 focus:outline-none bg-white/95 text-stone-900 text-sm placeholder-stone-400 shadow-sm transition">
             <button onclick="performSearch()"
               class="absolute right-1.5 btn-primary py-2 px-4 text-xs sm:text-sm font-medium rounded-lg">
               ค้นหา
@@ -129,19 +130,19 @@
         </div>
 
         <!-- Highlights -->
-        <div class="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 pt-2 text-xs sm:text-sm text-stone-200">
-          <div class="flex items-center gap-1.5"><i class="fa-solid fa-check text-emerald-400"></i> น้ำซุป 4 สไตล์</div>
-          <div class="flex items-center gap-1.5"><i class="fa-solid fa-check text-emerald-400"></i> เส้น 5 ชนิด</div>
-          <div class="flex items-center gap-1.5"><i class="fa-solid fa-check text-emerald-400"></i> รองรับพร้อมเพย์ &amp; เงินสด</div>
+        <div class="flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 pt-2 text-xs sm:text-sm text-stone-600">
+          <div class="flex items-center gap-1.5"><i class="fa-solid fa-check text-emerald-600"></i> น้ำซุป 4 สไตล์</div>
+          <div class="flex items-center gap-1.5"><i class="fa-solid fa-check text-emerald-600"></i> เส้น 5 ชนิด</div>
+          <div class="flex items-center gap-1.5"><i class="fa-solid fa-check text-emerald-600"></i> รองรับพร้อมเพย์ &amp; เงินสด</div>
         </div>
       </div>
 
       <!-- Hero Visual Card -->
       <div class="lg:col-span-5 hidden sm:flex justify-center">
-        <div class="relative w-full max-w-md aspect-[4/3] rounded-2xl overflow-hidden border border-white/20 shadow-2xl bg-stone-800">
+        <div class="relative w-full max-w-md aspect-[4/3] rounded-2xl overflow-hidden border border-stone-200 shadow-lg bg-stone-100">
           <img src="image/hero-khamoo.jpg"
             alt="ก๋วยเตี๋ยวขาหมู เชียงใหม่" class="w-full h-full object-cover">
-          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-5 text-white">
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent p-5 text-white">
             <p class="text-xs text-amber-300 font-medium">เมนูแนะนำประจำร้าน</p>
             <p class="text-base font-bold">ก๋วยเตี๋ยวขาหมู • เกาเหลาขาหมู จัมโบ้</p>
           </div>
